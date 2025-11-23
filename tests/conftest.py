@@ -11,6 +11,11 @@ from unittest.mock import MagicMock
 TEST_DATABASE_URL = "sqlite+aiosqlite:///./test.db"
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 
+# Mock encryption keys for testing
+os.environ["MFA_ENCRYPTION_KEY"] = "2bX0sJ5w9qR8yF3p6zN1c7v4m0kL8j2h5g3f1d9s8a4="
+os.environ["PII_ENCRYPTION_KEY"] = "2bX0sJ5w9qR8yF3p6zN1c7v4m0kL8j2h5g3f1d9s8a4="
+os.environ["BLIND_INDEX_KEY"] = "test_blind_index_key"
+
 from httpx import AsyncClient, ASGITransport
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from sqlalchemy.types import TypeDecorator, TEXT, String
@@ -163,11 +168,12 @@ async def redis_client():
 async def user_factory(db_session):
     """Factory to create a user for testing"""
     from app.models import User
-    from app.core.security import hash_password
+    from app.core.security import hash_password, encrypt_pii, generate_blind_index
 
     async def _create_user(email="test@example.com", password="password", is_verified=True):
         user = User(
-            email=email,
+            email_encrypted=encrypt_pii(email),
+            email_blind_index=generate_blind_index(email),
             password_hash=await hash_password(password),
             is_verified=is_verified,
             mfa_enabled=False
@@ -445,10 +451,7 @@ async def user_with_mfa(real_client, test_user, user_token):
 
     yield user_data
 
-@pytest.fixture
-async def cleanup_test_users(db_connection):
-    """Cleanup all test users after test"""
-    yield
+    # Cleanup
     try:
         await db_connection.execute(
             "DELETE FROM users WHERE email LIKE 'test_%@example.com' OR email LIKE 'admin_%@example.com'"

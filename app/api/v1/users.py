@@ -6,7 +6,7 @@ from redis.asyncio import Redis
 from app.api import deps
 from app.schemas.auth import UserRead, APIResponse, SwitchOrgRequest
 from app.models import User, AuditLog, OrganizationMember, RefreshToken
-from app.core.security import decrypt_mfa_secret, encrypt_mfa_secret, generate_totp_secret, generate_provisioning_uri
+from app.core.security import decrypt_mfa_secret, encrypt_mfa_secret, generate_totp_secret, generate_provisioning_uri, decrypt_pii
 from app.core.config import settings
 from app.services.auth_service import AuthService
 from app.core.redis import redis_client
@@ -38,7 +38,17 @@ async def read_users_me(
     """
     Get current user profile.
     """
-    return APIResponse(success=True, data=UserRead.model_validate(current_user))
+    # Decrypt email for response
+    plain_email = decrypt_pii(current_user.email_encrypted)
+
+    return APIResponse(success=True, data={
+        "id": str(current_user.id),
+        "email": plain_email,
+        "is_verified": current_user.is_verified,
+        "mfa_enabled": current_user.mfa_enabled,
+        "created_at": current_user.created_at,
+        "updated_at": current_user.updated_at
+    })
 
 @router.get("/mfa/secret", response_model=APIResponse)
 async def get_mfa_secret(
@@ -66,7 +76,7 @@ async def get_mfa_secret(
     # Generate otpauth URI
     provisioning_uri = generate_provisioning_uri(
         secret=decrypted_secret,
-        name=current_user.email,
+        name=decrypt_pii(current_user.email_encrypted),
         issuer_name=settings.APP_NAME
     )
 
@@ -140,12 +150,16 @@ async def delete_user_me(
     Audit logs are preserved (user_id set to NULL via database constraint).
     """
     # Log event before deleting user
+    # Decrypt email for log details if needed, or better, don't log PII on delete if we want to be clean.
+    # But usually we want to know WHO deleted.
+    plain_email = decrypt_pii(current_user.email_encrypted)
+
     audit = AuditLog(
         event_type="user_deleted",
         user_id=current_user.id,
         ip_address=request.client.host,
         success=True,
-        details={"email": current_user.email}
+        details={"email": plain_email}
     )
     db.add(audit)
     

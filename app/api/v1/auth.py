@@ -15,6 +15,7 @@ from app.services.mfa_service import MFAService
 from app.utils.rate_limiter import limiter
 from app.core.config import settings
 from app.core.redis import redis_client
+from app.core.security import decrypt_pii
 from app.models import User
 
 router = APIRouter()
@@ -45,7 +46,7 @@ async def signup(
         data={
             "message": "Account created. Please verify your email.",
             "user_id": str(user.id),
-            "email": user.email
+            "email": decrypt_pii(user.email_encrypted)
         }
     )
 
@@ -67,18 +68,12 @@ async def login(
     result = await service.authenticate_user(user_in, request.client.host)
 
     # If MFA required, result contains 'mfa_required': True
-    # Prompt says "Returns 200 with tokens OR 202 if MFA required"
     if result.get("mfa_required"):
-        # We can return 202 Accepted for MFA step
+         # We can return 202 Accepted for MFA step
         return APIResponse(
             success=True,
             data=result
-        ) # FastAPI default is 200, we might want to change status code if strictly required, but APIResponse model wraps it.
-        # To strictly return 202, we'd need to manipulate the response object or use JSONResponse,
-        # but using response_model is cleaner.
-        # I'll keep it 200 OK with data indicating MFA, or I can use Response param to set 202.
-        # Let's check prompt "Returns 200 with tokens OR 202 if MFA required".
-        # I will inject Response to set status code.
+        )
 
     return APIResponse(success=True, data=result)
 

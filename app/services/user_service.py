@@ -21,8 +21,10 @@ class UserService:
         self.email_service = get_email_provider()
 
     async def create_user(self, user_in: UserCreate, ip_address: str) -> User:
-        # Check email
-        stmt = select(User).where(User.email == user_in.email)
+        # Check email using blind index
+        email_blind_index = security.generate_blind_index(user_in.email)
+
+        stmt = select(User).where(User.email_blind_index == email_blind_index)
         result = await self.db.execute(stmt)
         if result.scalar_one_or_none():
             await log_audit_event(self.db, "signup_failed", None, ip_address, False, {"reason": "email_exists"})
@@ -32,9 +34,13 @@ class UserService:
         # Hash password
         hashed_password = await security.hash_password(user_in.password)
 
+        # Encrypt email
+        email_encrypted = security.encrypt_pii(user_in.email)
+
         # Create User
         user = User(
-            email=user_in.email,
+            email_encrypted=email_encrypted,
+            email_blind_index=email_blind_index,
             password_hash=hashed_password,
             is_verified=False,
             mfa_secret=security.encrypt_mfa_secret(security.generate_totp_secret())
@@ -74,7 +80,8 @@ class UserService:
         )
         self.db.add(verification_entry)
 
-        await self.email_service.send_verification_email(user.email, code_str)
+        # Use original email for sending
+        await self.email_service.send_verification_email(user_in.email, code_str)
 
         await self.db.commit()
         await self.db.refresh(user)
@@ -84,8 +91,9 @@ class UserService:
         """
         Verify email address with verification code.
         """
-        # Find user first
-        stmt = select(User).where(User.email == email)
+        # Find user first using blind index
+        email_blind_index = security.generate_blind_index(email)
+        stmt = select(User).where(User.email_blind_index == email_blind_index)
         result = await self.db.execute(stmt)
         user = result.scalar_one_or_none()
 
@@ -119,8 +127,9 @@ class UserService:
         """
         Resend email verification code.
         """
-        # Find user by email
-        stmt = select(User).where(User.email == email)
+        # Find user by blind index
+        email_blind_index = security.generate_blind_index(email)
+        stmt = select(User).where(User.email_blind_index == email_blind_index)
         result = await self.db.execute(stmt)
         user = result.scalar_one_or_none()
 
@@ -145,8 +154,8 @@ class UserService:
         )
         self.db.add(verification_entry)
 
-        # Send email
-        await self.email_service.send_verification_email(user.email, code_str)
+        # Send email (using provided email since we verified it matches the user)
+        await self.email_service.send_verification_email(email, code_str)
 
         await log_audit_event(self.db, "verification_email_resent", user.id, "system", True)
         await self.db.commit()

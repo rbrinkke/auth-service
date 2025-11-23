@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     # UPDATED: Strictly required for production security
     MFA_ENCRYPTION_KEY: str  # 32 byte url-safe base64 encoded key
 
+    # PII Encryption
+    PII_ENCRYPTION_KEY: str # 32 byte url-safe base64 encoded key
+    BLIND_INDEX_KEY: str # Secret key for HMAC-SHA256 blind indexing
+
     # Email
     EMAIL_PROVIDER: str = "console"
     FROM_EMAIL: str = "noreply@idp.example.com"

@@ -11,7 +11,10 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    # UPDATED: Replaced plaintext email with encrypted email + blind index
+    email_encrypted: Mapped[str] = mapped_column(String(255), nullable=False)
+    email_blind_index: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False)

@@ -35,6 +35,7 @@ _PUBLIC_KEY_OBJ: Optional[rsa.RSAPublicKey] = None
 _PUBLIC_KEY_PEM: Optional[str] = None
 _JWK_SET: Optional[Dict[str, Any]] = None
 _MFA_FERNET: Optional[Fernet] = None
+_PII_FERNET: Optional[Fernet] = None
 
 def get_mfa_fernet() -> Fernet:
     """
@@ -43,12 +44,23 @@ def get_mfa_fernet() -> Fernet:
     """
     global _MFA_FERNET
     if _MFA_FERNET is None:
-        # UPDATED: Removed fallback. Settings will raise error on startup if key is missing.
         try:
              _MFA_FERNET = Fernet(settings.MFA_ENCRYPTION_KEY)
         except Exception as e:
              raise RuntimeError(f"Invalid MFA_ENCRYPTION_KEY configuration: {str(e)}")
     return _MFA_FERNET
+
+def get_pii_fernet() -> Fernet:
+    """
+    Singleton accessor for the Fernet encryption instance for PII.
+    """
+    global _PII_FERNET
+    if _PII_FERNET is None:
+        try:
+             _PII_FERNET = Fernet(settings.PII_ENCRYPTION_KEY)
+        except Exception as e:
+             raise RuntimeError(f"Invalid PII_ENCRYPTION_KEY configuration: {str(e)}")
+    return _PII_FERNET
 
 def encrypt_mfa_secret(secret: str) -> str:
     f = get_mfa_fernet()
@@ -57,6 +69,26 @@ def encrypt_mfa_secret(secret: str) -> str:
 def decrypt_mfa_secret(encrypted_secret: str) -> str:
     f = get_mfa_fernet()
     return f.decrypt(encrypted_secret.encode()).decode()
+
+def encrypt_pii(data: str) -> str:
+    """Encrypts PII data using Fernet."""
+    f = get_pii_fernet()
+    return f.encrypt(data.encode()).decode()
+
+def decrypt_pii(token: str) -> str:
+    """Decrypts PII data."""
+    f = get_pii_fernet()
+    return f.decrypt(token.encode()).decode()
+
+def generate_blind_index(data: str) -> str:
+    """
+    Generates a deterministic HMAC-SHA256 hex digest for blind indexing.
+    """
+    return hmac.new(
+        settings.BLIND_INDEX_KEY.encode(),
+        data.lower().strip().encode(),
+        hashlib.sha256
+    ).hexdigest()
 
 def generate_rsa_keypair() -> None:
     """

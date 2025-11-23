@@ -32,8 +32,9 @@ class AuthService:
         self.mfa_service = MFAService(db, redis)
 
     async def authenticate_user(self, user_in: UserLogin, ip_address: str) -> dict:
-        # 1. Get user
-        stmt = select(User).where(User.email == user_in.email)
+        # 1. Get user by blind index
+        email_blind_index = security.generate_blind_index(user_in.email)
+        stmt = select(User).where(User.email_blind_index == email_blind_index)
         result = await self.db.execute(stmt)
         user = result.scalar_one_or_none()
 
@@ -64,9 +65,10 @@ class AuthService:
                 user.locked_until = datetime.now(timezone.utc) + timedelta(minutes=settings.SECURITY_LOCKOUT_DURATION_MINUTES)
                 await log_audit_event(self.db, "account_locked", user.id, ip_address, False, {"reason": "max_attempts_exceeded"})
 
-                # Trigger "Account Locked" email
+                # Trigger "Account Locked" email. Use provided email as we don't want to decrypt unless necessary?
+                # Actually, we should use the email user provided if it matches the account, which it does implicitly here.
                 if hasattr(self.email_service, 'send_account_locked_email'):
-                     await self.email_service.send_account_locked_email(user.email)
+                     await self.email_service.send_account_locked_email(user_in.email)
 
             else:
                 await log_audit_event(self.db, "login_failed", user.id, ip_address, False, {"reason": "invalid_password", "attempts": user.failed_login_attempts})
@@ -128,12 +130,15 @@ class AuthService:
                  raise MembershipNotFoundError("Not a member of this organization")
              roles = member.roles
 
+        # Decrypt email for token
+        plain_email = security.decrypt_pii(user.email_encrypted)
+
         # Generate Tokens
         access_token = security.create_access_token(
             user_id=str(user.id),
             org_id=str(org_id) if org_id else None,
             roles=roles,
-            email=user.email,
+            email=plain_email,
             verified=user.is_verified
         )
 
@@ -211,11 +216,14 @@ class AuthService:
             if member:
                 roles = member.roles
 
+        # Decrypt email for token
+        plain_email = security.decrypt_pii(user.email_encrypted)
+
         new_access_token = security.create_access_token(
             user_id=str(user_id),
             org_id=str(org_id) if org_id else None,
             roles=roles,
-            email=user.email,
+            email=plain_email,
             verified=user.is_verified
         )
 
@@ -261,11 +269,14 @@ class AuthService:
         stmt = select(User).where(User.id == user_id)
         user = (await self.db.execute(stmt)).scalar_one()
 
+        # Decrypt email
+        plain_email = security.decrypt_pii(user.email_encrypted)
+
         new_access_token = security.create_access_token(
             user_id=str(user_id),
             org_id=str(target_org_id),
             roles=member.roles,
-            email=user.email,
+            email=plain_email,
             verified=user.is_verified
         )
 
@@ -296,7 +307,9 @@ class AuthService:
         """
         Initiate password recovery.
         """
-        stmt = select(User).where(User.email == email)
+        # Find user using blind index
+        email_blind_index = security.generate_blind_index(email)
+        stmt = select(User).where(User.email_blind_index == email_blind_index)
         result = await self.db.execute(stmt)
         user = result.scalar_one_or_none()
 
@@ -318,8 +331,8 @@ class AuthService:
         )
         self.db.add(reset_code_entry)
 
-        # Send email (passing code as token)
-        await self.email_service.send_password_reset_email(user.email, code)
+        # Send email (passing code as token) - Use provided email
+        await self.email_service.send_password_reset_email(email, code)
 
         await log_audit_event(self.db, "forgot_password_initiated", user.id, ip_address, True)
         await self.db.commit()
@@ -329,7 +342,8 @@ class AuthService:
         Verify password reset code validity (without resetting password).
         """
         # Find user first
-        stmt = select(User).where(User.email == email)
+        email_blind_index = security.generate_blind_index(email)
+        stmt = select(User).where(User.email_blind_index == email_blind_index)
         result = await self.db.execute(stmt)
         user = result.scalar_one_or_none()
 
@@ -360,7 +374,8 @@ class AuthService:
         await self.verify_reset_code(email, code)
 
         # Find user (again, optimized: verify_reset_code could return user/entry but keeping signature simple)
-        stmt = select(User).where(User.email == email)
+        email_blind_index = security.generate_blind_index(email)
+        stmt = select(User).where(User.email_blind_index == email_blind_index)
         result = await self.db.execute(stmt)
         user = result.scalar_one_or_none()
 
