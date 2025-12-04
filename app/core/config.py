@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     # Application
     APP_NAME: str = "Enterprise IdP"
     ISSUER_URL: str = "https://idp.example.com"
-    CORS_ORIGINS: List[str] = ["http://localhost:3000"]
+    CORS_ORIGINS: List[str] = ["*"]  # Dev: allow all origins
     LOG_LEVEL: str = "INFO"
     
     # Default Organization
