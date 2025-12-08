@@ -1,5 +1,8 @@
 from abc import ABC, abstractmethod
 from typing import Any
+import aiosmtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 from app.core.config import settings
 
 class EmailProvider(ABC):
@@ -54,15 +57,41 @@ class ConsoleEmailProvider(EmailProvider):
         return True
 
 
+class SMTPEmailProvider(EmailProvider):
+    """
+    Email provider that sends emails via SMTP.
+    Works with Mailhog, real SMTP servers, etc.
+    """
+    async def send_email(self, to: str, subject: str, body: str) -> bool:
+        try:
+            message = MIMEMultipart()
+            message["From"] = settings.FROM_EMAIL
+            message["To"] = to
+            message["Subject"] = subject
+            message.attach(MIMEText(body, "plain"))
+
+            await aiosmtplib.send(
+                message,
+                hostname=settings.SMTP_HOST,
+                port=settings.SMTP_PORT,
+                timeout=10,
+            )
+            print(f"Email sent to {to} via SMTP")
+            return True
+        except Exception as e:
+            print(f"Failed to send email to {to}: {e}")
+            return False
+
+
 def get_email_provider() -> EmailProvider:
     """
     Factory function to get the configured email provider.
     """
-    if settings.EMAIL_PROVIDER.lower() == "console":
+    provider = settings.EMAIL_PROVIDER.lower()
+    if provider == "console":
         return ConsoleEmailProvider()
-    # Future providers can be added here
-    # elif settings.EMAIL_PROVIDER.lower() == "sendgrid":
-    #     return SendGridEmailProvider()
+    elif provider == "smtp":
+        return SMTPEmailProvider()
     else:
-        # Default to console or raise error
+        # Default to console
         return ConsoleEmailProvider()

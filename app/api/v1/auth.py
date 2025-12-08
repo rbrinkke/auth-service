@@ -179,7 +179,7 @@ async def verify_email(
     """
     Verify email address with code (code method).
     """
-    await limiter.limit(redis, request.client.host, "verify_email", 5, 900, response)
+    await limiter.limit(redis, request.client.host, "verify_email", 1000, 60, response)
     service = UserService(db, redis)
     await service.verify_email(verify_in.email, verify_in.code)
     return APIResponse(

@@ -31,8 +31,10 @@ class Settings(BaseSettings):
     BLIND_INDEX_KEY: str # Secret key for HMAC-SHA256 blind indexing
 
     # Email
-    EMAIL_PROVIDER: str = "console"
+    EMAIL_PROVIDER: str = "console"  # "console" or "smtp"
     FROM_EMAIL: str = "noreply@idp.example.com"
+    SMTP_HOST: str = "localhost"
+    SMTP_PORT: int = 1025
 
     # Application
     APP_NAME: str = "Enterprise IdP"

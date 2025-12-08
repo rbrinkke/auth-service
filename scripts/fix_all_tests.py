@@ -60,7 +60,7 @@ def fix_test_file(filepath):
     return False
 
 if __name__ == '__main__':
-    test_dir = Path('/opt/goamet/auth-service/tests')
+    test_dir = Path('/opt/goamet/k3s/services/auth-service/tests')
     test_files = list(test_dir.glob('test_*.py'))
 
     print(f"Found {len(test_files)} test files")
