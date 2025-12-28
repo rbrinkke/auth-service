@@ -23,6 +23,14 @@ from app.core.exceptions import (
 from app.services.audit_service import log_audit_event
 from app.services.email import get_email_provider
 from app.services.mfa_service import MFAService
+from app.core.metrics import (
+    LoginMetrics,
+    TokenMetrics,
+    SecurityMetrics,
+    PasswordResetMetrics,
+    auth_soft_onboarding_login_total,
+    track_db_query
+)
 
 class AuthService:
     def __init__(self, db: AsyncSession, redis: Redis):
@@ -39,12 +47,14 @@ class AuthService:
         user = result.scalar_one_or_none()
 
         if not user:
+            LoginMetrics.failure('user_not_found')
             await log_audit_event(self.db, "login_failed", None, ip_address, False, {"reason": "user_not_found"})
             await self.db.commit()
             raise InvalidCredentialsError("Invalid email or password")
 
         # Check if user is banned
         if user.is_banned:
+            LoginMetrics.failure('user_banned')
             await log_audit_event(self.db, "login_failed", user.id, ip_address, False, {"reason": "user_banned"})
             await self.db.commit()
             raise InvalidCredentialsError("Invalid email or password")
@@ -53,6 +63,7 @@ class AuthService:
         if user.locked_until:
             if user.locked_until > datetime.now(timezone.utc):
                 # Account is locked
+                LoginMetrics.failure('account_locked')
                 await log_audit_event(self.db, "login_failed", user.id, ip_address, False, {"reason": "account_locked"})
                 raise AuthenticationError("Account is temporarily locked due to multiple failed login attempts.")
             else:
@@ -69,6 +80,8 @@ class AuthService:
             # Check Threshold
             if user.failed_login_attempts >= settings.SECURITY_MAX_LOGIN_ATTEMPTS:
                 user.locked_until = datetime.now(timezone.utc) + timedelta(minutes=settings.SECURITY_LOCKOUT_DURATION_MINUTES)
+                SecurityMetrics.account_locked()
+                LoginMetrics.failure('account_locked')
                 await log_audit_event(self.db, "account_locked", user.id, ip_address, False, {"reason": "max_attempts_exceeded"})
 
                 # Trigger "Account Locked" email. Use provided email as we don't want to decrypt unless necessary?
@@ -77,6 +90,8 @@ class AuthService:
                      await self.email_service.send_account_locked_email(user_in.email)
 
             else:
+                LoginMetrics.failure('invalid_password')
+                SecurityMetrics.failed_attempt()
                 await log_audit_event(self.db, "login_failed", user.id, ip_address, False, {"reason": "invalid_password", "attempts": user.failed_login_attempts})
 
             await self.db.commit()
@@ -99,14 +114,18 @@ class AuthService:
                 account_age = now - created_at
 
                 if account_age > timedelta(hours=settings.SOFT_ONBOARDING_HOURS):
+                    LoginMetrics.failure('user_not_verified_expired')
+                    auth_soft_onboarding_login_total.labels(status='expired_grace').inc()
                     await log_audit_event(self.db, "login_failed", user.id, ip_address, False, {"reason": "user_not_verified_expired"})
                     await self.db.commit()
                     raise InvalidCredentialsError(f"Account not verified and {settings.SOFT_ONBOARDING_HOURS}-hour trial period expired. Please verify your email.")
 
                 # If within grace period, allow login
+                auth_soft_onboarding_login_total.labels(status='within_grace').inc()
                 # The frontend should check the 'verified' claim in the token to show a banner.
             else:
                 # Soft onboarding disabled - require immediate verification
+                LoginMetrics.failure('user_not_verified')
                 await log_audit_event(self.db, "login_failed", user.id, ip_address, False, {"reason": "user_not_verified"})
                 await self.db.commit()
                 raise InvalidCredentialsError("Email verification required")
@@ -116,6 +135,7 @@ class AuthService:
             # Generate temp session token using MFAService
             session_token = await self.mfa_service.initiate_mfa_session(user.id)
 
+            LoginMetrics.mfa_required(org_context=bool(user_in.org_id))
             await log_audit_event(self.db, "login_mfa_required", user.id, ip_address, True)
             await self.db.commit()
 
@@ -206,6 +226,10 @@ class AuthService:
         )
         self.db.add(db_refresh)
 
+        # Record metrics
+        LoginMetrics.success(org_context=bool(org_id))
+        TokenMetrics.issued(method='login')
+
         await log_audit_event(self.db, "login_success", user.id, ip_address, True)
         await self.db.commit()
 
@@ -230,10 +254,13 @@ class AuthService:
 
         if not db_token:
             # Potential reuse attack or invalid token
+            TokenMetrics.refresh_failed('invalid')
             raise InvalidTokenError("Invalid refresh token")
 
         if db_token.revoked:
             # Revoke all tokens for this user (Security Best Practice)
+            TokenMetrics.refresh_failed('reused')
+            SecurityMetrics.token_reuse_detected()
             await self._revoke_user_tokens(db_token.user_id)
             await self.db.commit()
             raise InvalidTokenError("Token reused - Security Alert")
@@ -244,6 +271,7 @@ class AuthService:
             expires_at = expires_at.replace(tzinfo=timezone.utc)
 
         if expires_at < datetime.now(timezone.utc):
+            TokenMetrics.refresh_failed('expired')
             raise InvalidTokenError("Token expired")
 
         # Token Rotation
@@ -289,6 +317,9 @@ class AuthService:
             device_info={"ip": ip_address}
         )
         self.db.add(new_db_token)
+
+        # Record successful refresh
+        TokenMetrics.refreshed()
 
         await log_audit_event(self.db, "token_refreshed", user_id, ip_address, True)
         await self.db.commit()
@@ -347,9 +378,11 @@ class AuthService:
             token = result.scalar_one_or_none()
             if token:
                 await self._revoke_user_tokens(token.user_id)
+            TokenMetrics.revoked('logout_all')
         else:
             stmt = delete(RefreshToken).where(RefreshToken.token_hash == token_hash)
             await self.db.execute(stmt)
+            TokenMetrics.revoked('logout')
 
         await log_audit_event(self.db, "logout", None, ip_address, True)
         await self.db.commit()
@@ -385,6 +418,7 @@ class AuthService:
         # Send email (passing code as token) - Use provided email
         await self.email_service.send_password_reset_email(email, code)
 
+        PasswordResetMetrics.requested()
         await log_audit_event(self.db, "forgot_password_initiated", user.id, ip_address, True)
         await self.db.commit()
 
@@ -412,9 +446,11 @@ class AuthService:
         reset_code_entry = result.scalar_one_or_none()
 
         if not reset_code_entry:
+            PasswordResetMetrics.failed('code_verified')
             raise InvalidVerificationCodeError("Invalid or expired reset code")
 
         # Code is valid
+        PasswordResetMetrics.code_verified()
         return True
 
     async def reset_password_with_code(self, email: str, code: str, new_password: str, ip_address: str):
@@ -443,6 +479,10 @@ class AuthService:
         # Delete ALL reset codes for this user (security: consume the code)
         stmt = delete(PasswordResetCode).where(PasswordResetCode.user_id == user.id)
         await self.db.execute(stmt)
+
+        # Metrics and revoke tokens on password reset
+        PasswordResetMetrics.completed()
+        TokenMetrics.revoked('password_reset')
 
         await log_audit_event(self.db, "password_reset_success", user.id, ip_address, True)
         await self.db.commit()

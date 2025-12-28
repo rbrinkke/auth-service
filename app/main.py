@@ -1,7 +1,10 @@
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.core.config import settings
 from app.core.security import load_rsa_keys
@@ -15,10 +18,32 @@ from app.core.exceptions import (
 )
 from app.api.v1 import auth, wellknown, users, admin
 from app.db.session import engine
+from app.db.activity_session import activity_engine
 from app.utils.logging import setup_logging
 from app.core.redis import redis_client
+from app.core.metrics import init_metrics, collect_pool_metrics
+from app.core.health import check_all_dependencies, quick_health_check
+
+logger = logging.getLogger(__name__)
 
 setup_logging()
+
+async def periodic_health_check():
+    """
+    Background task to update dependency metrics every 10 seconds.
+    This keeps metrics fresh for Prometheus scraping.
+    """
+    while True:
+        try:
+            await check_all_dependencies(
+                engine,
+                activity_engine,
+                redis_client.get_client()
+            )
+        except Exception as e:
+            logger.error(f"Periodic health check failed: {e}")
+        await asyncio.sleep(10)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -33,14 +58,30 @@ async def lifespan(app: FastAPI):
     # 2. Initialize Redis connection pool
     redis_client.init(settings.REDIS_URL)
 
+    # 3. Initialize Prometheus metrics
+    init_metrics()
+    logger.info("Prometheus metrics initialized")
+
+    # 4. Start background health check task
+    health_task = asyncio.create_task(periodic_health_check())
+    logger.info("Background health check task started")
+
     yield
 
     # Shutdown
-    # 1. Close Redis connections
+    # 1. Cancel health check task
+    health_task.cancel()
+    try:
+        await health_task
+    except asyncio.CancelledError:
+        pass
+
+    # 2. Close Redis connections
     await redis_client.close()
 
-    # 2. Dispose Database engine
+    # 3. Dispose Database engines
     await engine.dispose()
+    await activity_engine.dispose()
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -155,5 +196,32 @@ app.include_router(admin.router, prefix="/api/v1/admin", tags=["Admin"])
 app.include_router(wellknown.router, prefix="/.well-known", tags=["Discovery"])
 
 @app.get("/health")
-async def health_check():
-    return {"status": "ok"}
+async def health_check_endpoint():
+    """
+    Enhanced health check endpoint with dependency status.
+    Returns detailed health information for monitoring.
+    """
+    try:
+        result = await quick_health_check(
+            engine,
+            redis_client.get_client()
+        )
+        return result
+    except Exception as e:
+        logger.error(f"Health check endpoint failed: {e}")
+        return {
+            "status": "error",
+            "dependencies": {
+                "postgresql": {"healthy": False, "latency_ms": 0},
+                "redis": {"healthy": False, "latency_ms": 0}
+            },
+            "error": str(e)[:200]
+        }
+
+# Prometheus metrics instrumentation
+instrumentator = Instrumentator(
+    should_group_status_codes=True,
+    should_ignore_untemplated=True,
+    excluded_handlers=["/health", "/metrics"],
+)
+instrumentator.instrument(app).expose(app, endpoint="/metrics", include_in_schema=True)

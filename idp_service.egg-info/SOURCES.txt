@@ -7,6 +7,8 @@ app/api/v1/users.py
 app/api/v1/wellknown.py
 app/core/config.py
 app/core/exceptions.py
+app/core/health.py
+app/core/metrics.py
 app/core/redis.py
 app/core/security.py
 app/db/activity_session.py

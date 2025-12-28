@@ -17,6 +17,7 @@ from app.services.audit_service import log_audit_event
 from app.services.email import get_email_provider
 from app.db.activity_session import AsyncActivitySessionLocal
 from app.core.config import settings
+from app.core.metrics import SignupMetrics, EmailVerificationMetrics
 
 import logging
 
@@ -53,6 +54,7 @@ class UserService:
         stmt = select(User).where(User.email_blind_index == email_blind_index)
         result = await self.db.execute(stmt)
         if result.scalar_one_or_none():
+            SignupMetrics.failure('email_exists')
             await log_audit_event(self.db, "signup_failed", None, ip_address, False, {"reason": "email_exists"})
             await self.db.commit()
             raise EmailAlreadyExistsError("Email already registered")
@@ -64,6 +66,7 @@ class UserService:
             stmt = select(Organization).where(Organization.id == user_in.organization_id)
             result = await self.db.execute(stmt)
             if not result.scalar_one_or_none():
+                SignupMetrics.failure('org_not_found')
                 raise OrganizationNotFoundError("Organization not found")
             target_org_id = user_in.organization_id
         else:
@@ -113,6 +116,7 @@ class UserService:
         # Create activity profile immediately for soft onboarding
         await self._create_activity_profile(user.id, target_org_id)
 
+        SignupMetrics.success()
         await log_audit_event(self.db, "signup_success", user.id, ip_address, True)
 
         # Generate and send verification email
@@ -130,6 +134,7 @@ class UserService:
             )
             self.db.add(verification_entry)
             await self.email_service.send_verification_email(user_in.email, code_str)
+            EmailVerificationMetrics.sent('code')
         else:
             # UUID token link method
             token = uuid.uuid4()
@@ -143,6 +148,7 @@ class UserService:
             )
             self.db.add(verification_entry)
             await self.email_service.send_verification_email(user_in.email, str(token))
+            EmailVerificationMetrics.sent('link')
 
         await self.db.commit()
         await self.db.refresh(user)
@@ -171,9 +177,11 @@ class UserService:
         verification_entry = result.scalar_one_or_none()
 
         if not verification_entry:
+            EmailVerificationMetrics.verification_failed('code', 'invalid')
             raise InvalidVerificationCodeError("Invalid or expired verification code")
 
         # Mark as verified
+        EmailVerificationMetrics.verified('code')
         user.is_verified = True
 
         # Delete all verification codes for this user
@@ -208,6 +216,7 @@ class UserService:
         verification_entry = result.scalar_one_or_none()
 
         if not verification_entry:
+            EmailVerificationMetrics.verification_failed('link', 'invalid')
             raise InvalidVerificationCodeError("Invalid or expired verification token")
 
         # Get user
@@ -219,6 +228,7 @@ class UserService:
             raise UserNotFoundError("User not found")
 
         # Mark as verified
+        EmailVerificationMetrics.verified('link')
         user.is_verified = True
 
         # Delete all verification codes for this user
@@ -273,6 +283,7 @@ class UserService:
             )
             self.db.add(verification_entry)
             await self.email_service.send_verification_email(email, code_str)
+            EmailVerificationMetrics.resent('code')
         else:
             token = uuid.uuid4()
             expires_at = datetime.now(timezone.utc) + timedelta(hours=settings.SOFT_ONBOARDING_HOURS)
@@ -285,6 +296,7 @@ class UserService:
             )
             self.db.add(verification_entry)
             await self.email_service.send_verification_email(email, str(token))
+            EmailVerificationMetrics.resent('link')
 
         await log_audit_event(self.db, "verification_email_resent", user.id, "system", True)
         await self.db.commit()

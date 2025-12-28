@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     PRIVATE_KEY_PATH: str = "./keys/private_key.pem"
     PUBLIC_KEY_PATH: str = "./keys/public_key.pem"
     PRIVATE_KEY_PASSWORD: str  # Required for production security
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 1500  # 25 hours
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
     # UPDATED: Strictly required for production security
@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     # Application
     APP_NAME: str = "Enterprise IdP"
     ISSUER_URL: str = "https://idp.example.com"
+    JWT_AUDIENCE: str = "goamet-api"  # JWT 'aud' claim - identifies intended recipients
     CORS_ORIGINS: List[str] = ["*"]  # Dev: allow all origins
     LOG_LEVEL: str = "INFO"
     

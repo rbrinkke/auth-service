@@ -234,6 +234,7 @@ def create_access_token(
 
     to_encode = {
         "iss": settings.ISSUER_URL,
+        "aud": settings.JWT_AUDIENCE,
         "sub": str(user_id),
         "exp": expire,
         "iat": now,
@@ -267,7 +268,8 @@ def decode_access_token(token: str) -> Dict[str, Any]:
             get_public_key_pem(),
             algorithms=["RS256"],
             issuer=settings.ISSUER_URL,
-            options={"verify_exp": True, "verify_iss": True}
+            audience=settings.JWT_AUDIENCE,
+            options={"verify_exp": True, "verify_iss": True, "verify_aud": True}
         )
         return payload
     except jwt.ExpiredSignatureError:
