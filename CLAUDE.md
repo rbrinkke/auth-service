@@ -21,8 +21,8 @@ Test password: SecurePass123!@# (12+ chars, upper/lower/number/special)
 ```
 
 ```env
-DATABASE_URL=postgresql://postgres:postgres_secure_password_change_in_prod@localhost:5441/idp_db
-ACTIVITY_DATABASE_URL=postgresql://...@localhost:5441/activitydb
+DATABASE_URL=postgresql://postgres:postgres_secure_password_change_in_prod@localhost:5432/idp_db
+ACTIVITY_DATABASE_URL=postgresql://...@localhost:5432/activitydb
 REDIS_URL=redis://localhost:6379
 MFA_ENCRYPTION_KEY=<32-byte base64>
 PII_ENCRYPTION_KEY=<32-byte base64>
