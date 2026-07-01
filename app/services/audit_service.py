@@ -1,16 +1,17 @@
 import uuid
-from datetime import datetime
-from typing import Optional
+
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.models import AuditLog
+
 
 async def log_audit_event(
     db: AsyncSession,
     event_type: str,
-    user_id: Optional[uuid.UUID],
+    user_id: uuid.UUID | None,
     ip_address: str,
     success: bool,
-    details: Optional[dict] = None
+    details: dict | None = None,
 ):
     """
     Create immutable audit log entry.
@@ -21,7 +22,7 @@ async def log_audit_event(
         user_id=user_id,
         ip_address=ip_address,
         success=success,
-        details=details
+        details=details,
         # timestamp handled by default=func.now()
     )
     db.add(log_entry)

@@ -1,14 +1,17 @@
 from abc import ABC, abstractmethod
-from typing import Any
-import aiosmtplib
-from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+
+import aiosmtplib
+
 from app.core.config import settings
+
 
 class EmailProvider(ABC):
     """
     Abstract base class for email providers.
     """
+
     @abstractmethod
     async def send_email(self, to: str, subject: str, body: str) -> bool:
         """
@@ -47,13 +50,14 @@ class ConsoleEmailProvider(EmailProvider):
     Email provider that prints emails to the console.
     Useful for development and testing.
     """
+
     async def send_email(self, to: str, subject: str, body: str) -> bool:
-        print(f"--- EMAIL START ---")
+        print("--- EMAIL START ---")
         print(f"To: {to}")
         print(f"From: {settings.FROM_EMAIL}")
         print(f"Subject: {subject}")
         print(f"Body:\n{body}")
-        print(f"--- EMAIL END ---")
+        print("--- EMAIL END ---")
         return True
 
 
@@ -62,6 +66,7 @@ class SMTPEmailProvider(EmailProvider):
     Email provider that sends emails via SMTP.
     Works with Mailhog, real SMTP servers, etc.
     """
+
     async def send_email(self, to: str, subject: str, body: str) -> bool:
         try:
             message = MIMEMultipart()

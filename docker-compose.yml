@@ -1,0 +1,64 @@
+# Local development stack for the Auth Service.
+#
+#   1. cp .env.example .env   (and fill in generated keys)
+#   2. docker compose up --build
+#   3. Open http://localhost:8000/docs
+#
+# The service container runs `alembic upgrade head` on start, so the schema is
+# created automatically.
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: idp_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/idp_db
+      ACTIVITY_DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/idp_db
+      REDIS_URL: redis://redis:6379/0
+      # Demo-only secrets. Generate real ones for anything beyond local dev:
+      #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+      PRIVATE_KEY_PASSWORD: local-dev-rsa-password
+      MFA_ENCRYPTION_KEY: 2bX0sJ5w9qR8yF3p6zN1c7v4m0kL8j2h5g3f1d9s8a4=
+      PII_ENCRYPTION_KEY: 2bX0sJ5w9qR8yF3p6zN1c7v4m0kL8j2h5g3f1d9s8a4=
+      BLIND_INDEX_KEY: local-dev-blind-index-key
+      SYSTEM_DEFAULT_ORG_ID: 53910605-035b-4047-bf42-79a212242342
+      EMAIL_PROVIDER: console
+    command: >
+      sh -c "alembic upgrade head &&
+             python -m scripts.seed_default_org &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    ports:
+      - "8000:8000"
+
+volumes:
+  pgdata:

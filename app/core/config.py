@@ -1,11 +1,9 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from typing import List, Optional
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
-        case_sensitive=False,
-        extra="ignore"
+        env_file=".env", case_sensitive=False, extra="ignore"
     )
 
     # Database
@@ -27,8 +25,8 @@ class Settings(BaseSettings):
     MFA_ENCRYPTION_KEY: str  # 32 byte url-safe base64 encoded key
 
     # PII Encryption
-    PII_ENCRYPTION_KEY: str # 32 byte url-safe base64 encoded key
-    BLIND_INDEX_KEY: str # Secret key for HMAC-SHA256 blind indexing
+    PII_ENCRYPTION_KEY: str  # 32 byte url-safe base64 encoded key
+    BLIND_INDEX_KEY: str  # Secret key for HMAC-SHA256 blind indexing
 
     # Email
     EMAIL_PROVIDER: str = "console"  # "console" or "smtp"
@@ -40,14 +38,16 @@ class Settings(BaseSettings):
     APP_NAME: str = "Enterprise IdP"
     ISSUER_URL: str = "https://idp.example.com"
     JWT_AUDIENCE: str = "goamet-api"  # JWT 'aud' claim - identifies intended recipients
-    CORS_ORIGINS: List[str] = ["*"]  # Dev: allow all origins
+    CORS_ORIGINS: list[str] = ["*"]  # Dev: allow all origins
     LOG_LEVEL: str = "INFO"
-    
+
     # Default Organization
-    SYSTEM_DEFAULT_ORG_ID: str # UUID of the default organization for new users
+    SYSTEM_DEFAULT_ORG_ID: str  # UUID of the default organization for new users
 
     # Activity Service Integration
-    ACTIVITY_DATABASE_URL: str = "postgresql+asyncpg://user:password@127.0.0.1:5433/activitydb"
+    ACTIVITY_DATABASE_URL: str = (
+        "postgresql+asyncpg://user:password@127.0.0.1:5433/activitydb"
+    )
 
     # Rate Limiting
     LOGIN_RATE_LIMIT: int = 5
@@ -65,5 +65,6 @@ class Settings(BaseSettings):
     VERIFICATION_METHOD: str = "link"  # "code" or "link"
     VERIFICATION_CODE_EXPIRY_MINUTES: int = 15
     FRONTEND_URL: str = "http://localhost:3000"
+
 
 settings = Settings()

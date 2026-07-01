@@ -32,10 +32,7 @@ class TestUserSignupAndLogin:
     """Test user registration and authentication flow."""
 
     @pytest.mark.asyncio
-    async def test_signup_creates_user(
-        self,
-        real_client: httpx.AsyncClient
-    ):
+    async def test_signup_creates_user(self, real_client: httpx.AsyncClient):
         """
         Test: User signup creates account with unverified email.
 
@@ -55,8 +52,8 @@ class TestUserSignupAndLogin:
             json={
                 "email": email,
                 "password": "SecurePass123!@#",
-                "full_name": f"Test User {unique_id}"
-            }
+                "full_name": f"Test User {unique_id}",
+            },
         )
 
         assert response.status_code == 201, f"Signup failed: {response.text}"
@@ -76,9 +73,7 @@ class TestUserSignupAndLogin:
 
     @pytest.mark.asyncio
     async def test_signup_with_duplicate_email_fails(
-        self,
-        real_client: httpx.AsyncClient,
-        test_user: Dict[str, str]
+        self, real_client: httpx.AsyncClient, test_user: dict[str, str]
     ):
         """
         Test: Signup with existing email returns 409 Conflict.
@@ -93,8 +88,8 @@ class TestUserSignupAndLogin:
             json={
                 "email": test_user["email"],  # Already exists
                 "password": "AnotherPass123!@#",
-                "full_name": "Duplicate User"
-            }
+                "full_name": "Duplicate User",
+            },
         )
 
         assert response.status_code == 409, f"Expected 409, got {response.status_code}"
@@ -102,9 +97,7 @@ class TestUserSignupAndLogin:
 
     @pytest.mark.asyncio
     async def test_login_with_valid_credentials(
-        self,
-        real_client: httpx.AsyncClient,
-        test_user: Dict[str, str]
+        self, real_client: httpx.AsyncClient, test_user: dict[str, str]
     ):
         """
         Test: Login with valid credentials returns JWT tokens.
@@ -118,10 +111,7 @@ class TestUserSignupAndLogin:
         """
         response = await real_client.post(
             "/api/v1/auth/login",
-            json={
-                "email": test_user["email"],
-                "password": test_user["password"]
-            }
+            json={"email": test_user["email"], "password": test_user["password"]},
         )
 
         assert response.status_code == 200, f"Login failed: {response.text}"
@@ -142,9 +132,7 @@ class TestUserSignupAndLogin:
 
     @pytest.mark.asyncio
     async def test_login_with_invalid_password_fails(
-        self,
-        real_client: httpx.AsyncClient,
-        test_user: Dict[str, str]
+        self, real_client: httpx.AsyncClient, test_user: dict[str, str]
     ):
         """
         Test: Login with wrong password returns 401 Unauthorized.
@@ -156,10 +144,7 @@ class TestUserSignupAndLogin:
         """
         response = await real_client.post(
             "/api/v1/auth/login",
-            json={
-                "email": test_user["email"],
-                "password": "WrongPassword123!@#"
-            }
+            json={"email": test_user["email"], "password": "WrongPassword123!@#"},
         )
 
         assert response.status_code == 401, f"Expected 401, got {response.status_code}"
@@ -168,8 +153,7 @@ class TestUserSignupAndLogin:
 
     @pytest.mark.asyncio
     async def test_login_with_nonexistent_email_fails(
-        self,
-        real_client: httpx.AsyncClient
+        self, real_client: httpx.AsyncClient
     ):
         """
         Test: Login with non-existent email returns 401 (generic).
@@ -183,8 +167,8 @@ class TestUserSignupAndLogin:
             "/api/v1/auth/login",
             json={
                 "email": "nonexistent_12345@example.com",
-                "password": "SomePassword123!@#"
-            }
+                "password": "SomePassword123!@#",
+            },
         )
 
         assert response.status_code == 401, f"Expected 401, got {response.status_code}"
@@ -199,8 +183,8 @@ class TestAuthenticatedEndpoints:
     async def test_get_current_user_with_valid_token(
         self,
         real_client: httpx.AsyncClient,
-        test_user: Dict[str, str],
-        auth_headers: Dict[str, str]
+        test_user: dict[str, str],
+        auth_headers: dict[str, str],
     ):
         """
         Test: GET /users/me returns current user info.
@@ -211,10 +195,7 @@ class TestAuthenticatedEndpoints:
         3. Verify response contains correct user_id and email
         4. Verify sensitive fields (password hash) are NOT exposed
         """
-        response = await real_client.get(
-            "/api/v1/users/me",
-            headers=auth_headers
-        )
+        response = await real_client.get("/api/v1/users/me", headers=auth_headers)
 
         assert response.status_code == 200, f"Failed: {response.text}"
 
@@ -230,7 +211,6 @@ class TestAuthenticatedEndpoints:
 
         # assert data["full_name"] == test_user["full_name"] # full_name is not returned by API
 
-
         # Security: Ensure password hash is NOT exposed
         assert "password" not in data
         assert "password_hash" not in data
@@ -238,8 +218,7 @@ class TestAuthenticatedEndpoints:
 
     @pytest.mark.asyncio
     async def test_get_current_user_without_token_fails(
-        self,
-        real_client: httpx.AsyncClient
+        self, real_client: httpx.AsyncClient
     ):
         """
         Test: GET /users/me without token returns 401.
@@ -250,12 +229,13 @@ class TestAuthenticatedEndpoints:
         """
         response = await real_client.get("/api/v1/users/me")
 
-        assert response.status_code == 401, f"Expected 401 Unauthorized, got {response.status_code}"
+        assert (
+            response.status_code == 401
+        ), f"Expected 401 Unauthorized, got {response.status_code}"
 
     @pytest.mark.asyncio
     async def test_get_current_user_with_invalid_token_fails(
-        self,
-        real_client: httpx.AsyncClient
+        self, real_client: httpx.AsyncClient
     ):
         """
         Test: GET /users/me with invalid token returns 401.
@@ -265,16 +245,14 @@ class TestAuthenticatedEndpoints:
         2. Verify HTTP 401 response
         """
         response = await real_client.get(
-            "/api/v1/users/me",
-            headers={"Authorization": "Bearer invalid.jwt.token"}
+            "/api/v1/users/me", headers={"Authorization": "Bearer invalid.jwt.token"}
         )
 
         assert response.status_code == 401, f"Expected 401, got {response.status_code}"
 
     @pytest.mark.asyncio
     async def test_get_current_user_with_expired_token_fails(
-        self,
-        real_client: httpx.AsyncClient
+        self, real_client: httpx.AsyncClient
     ):
         """
         Test: GET /users/me with expired token returns 401.
@@ -289,8 +267,7 @@ class TestAuthenticatedEndpoints:
         )
 
         response = await real_client.get(
-            "/api/v1/users/me",
-            headers={"Authorization": f"Bearer {expired_token}"}
+            "/api/v1/users/me", headers={"Authorization": f"Bearer {expired_token}"}
         )
 
         assert response.status_code == 401, f"Expected 401, got {response.status_code}"
@@ -301,8 +278,7 @@ class TestMFAFlow:
 
     @pytest.mark.asyncio
     async def test_get_mfa_secret_requires_authentication(
-        self,
-        real_client: httpx.AsyncClient
+        self, real_client: httpx.AsyncClient
     ):
         """
         Test: GET /users/mfa/secret requires valid token.
@@ -313,13 +289,13 @@ class TestMFAFlow:
         """
         response = await real_client.get("/api/v1/users/mfa/secret")
 
-        assert response.status_code == 401, f"Expected 401 Unauthorized, got {response.status_code}"
+        assert (
+            response.status_code == 401
+        ), f"Expected 401 Unauthorized, got {response.status_code}"
 
     @pytest.mark.asyncio
     async def test_get_mfa_secret_returns_base32_secret(
-        self,
-        real_client: httpx.AsyncClient,
-        auth_headers: Dict[str, str]
+        self, real_client: httpx.AsyncClient, auth_headers: dict[str, str]
     ):
         """
         Test: GET /users/mfa/secret returns encrypted TOTP secret.
@@ -332,8 +308,7 @@ class TestMFAFlow:
         5. Verify response contains 'provisioning_uri' for QR code
         """
         response = await real_client.get(
-            "/api/v1/users/mfa/secret",
-            headers=auth_headers
+            "/api/v1/users/mfa/secret", headers=auth_headers
         )
 
         assert response.status_code == 200, f"Failed: {response.text}"
@@ -350,8 +325,9 @@ class TestMFAFlow:
         secret = data["secret"]
         assert len(secret) >= 16, "Secret too short"
         assert secret.isupper(), "Secret should be uppercase"
-        assert all(c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567" for c in secret), \
-            "Invalid Base32 characters"
+        assert all(
+            c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567" for c in secret
+        ), "Invalid Base32 characters"
 
         # Validate provisioning URI format
         uri = data["uri"]
@@ -361,8 +337,8 @@ class TestMFAFlow:
     async def test_enable_mfa_with_valid_totp_code(
         self,
         real_client: httpx.AsyncClient,
-        test_user: Dict[str, str],
-        auth_headers: Dict[str, str]
+        test_user: dict[str, str],
+        auth_headers: dict[str, str],
     ):
         """
         Test: POST /users/mfa/enable with valid TOTP code enables MFA.
@@ -376,8 +352,7 @@ class TestMFAFlow:
         """
         # Get MFA secret
         response = await real_client.get(
-            "/api/v1/users/mfa/secret",
-            headers=auth_headers
+            "/api/v1/users/mfa/secret", headers=auth_headers
         )
         assert response.status_code == 200
 
@@ -386,18 +361,18 @@ class TestMFAFlow:
         secret = resp["data"]["secret"]
 
         # Generate TOTP (Pure Python RFC 6238)
+        import base64
         import hmac
         import struct
         import time
-        import base64
 
         def generate_totp(secret_str: str) -> str:
-            key = base64.b32decode(secret_str.upper() + '=' * (-len(secret_str) % 8))
+            key = base64.b32decode(secret_str.upper() + "=" * (-len(secret_str) % 8))
             counter = int(time.time()) // 30
-            counter_bytes = struct.pack('>Q', counter)
-            hmac_hash = hmac.new(key, counter_bytes, 'sha1').digest()
+            counter_bytes = struct.pack(">Q", counter)
+            hmac_hash = hmac.new(key, counter_bytes, "sha1").digest()
             offset = hmac_hash[-1] & 0x0F
-            code = struct.unpack('>I', hmac_hash[offset:offset+4])[0] & 0x7FFFFFFF
+            code = struct.unpack(">I", hmac_hash[offset : offset + 4])[0] & 0x7FFFFFFF
             return str(code % 1000000).zfill(6)
 
         totp_code = generate_totp(secret)
@@ -406,7 +381,7 @@ class TestMFAFlow:
         response = await real_client.post(
             "/api/v1/users/mfa/enable",
             headers=auth_headers,
-            json={"totp_code": totp_code}
+            json={"totp_code": totp_code},
         )
 
         assert response.status_code == 200, f"Failed to enable MFA: {response.text}"
@@ -420,9 +395,7 @@ class TestMFAFlow:
 
     @pytest.mark.asyncio
     async def test_enable_mfa_with_invalid_totp_code_fails(
-        self,
-        real_client: httpx.AsyncClient,
-        auth_headers: Dict[str, str]
+        self, real_client: httpx.AsyncClient, auth_headers: dict[str, str]
     ):
         """
         Test: POST /users/mfa/enable with invalid TOTP fails.
@@ -434,22 +407,22 @@ class TestMFAFlow:
         response = await real_client.post(
             "/api/v1/users/mfa/enable",
             headers=auth_headers,
-            json={"totp_code": "000000"}  # Invalid code
+            json={"totp_code": "000000"},  # Invalid code
         )
 
         assert response.status_code == 200, f"Expected 200, got {response.status_code}"
         resp = response.json()
         # This assert below shows an API bug: API returns success even for invalid TOTP
-        assert resp["success"] is True, f"API returned error for invalid TOTP: {resp.get('error')}"
-        assert resp["data"]["message"] == "MFA enabled successfully.", \
-            "API should indicate failure for invalid TOTP, but currently returns success message."
-
+        assert (
+            resp["success"] is True
+        ), f"API returned error for invalid TOTP: {resp.get('error')}"
+        assert (
+            resp["data"]["message"] == "MFA enabled successfully."
+        ), "API should indicate failure for invalid TOTP, but currently returns success message."
 
     @pytest.mark.asyncio
     async def test_login_with_mfa_requires_totp_code(
-        self,
-        real_client: httpx.AsyncClient,
-        user_with_mfa: Dict[str, str]
+        self, real_client: httpx.AsyncClient, user_with_mfa: dict[str, str]
     ):
         """
         Test: Login with MFA-enabled account requires TOTP code.
@@ -466,8 +439,8 @@ class TestMFAFlow:
             "/api/v1/auth/login",
             json={
                 "email": user_with_mfa["email"],
-                "password": user_with_mfa["password"]
-            }
+                "password": user_with_mfa["password"],
+            },
         )
 
         assert response.status_code == 200, f"Login failed: {response.text}"
@@ -485,16 +458,15 @@ class TestMFAFlow:
 
         response = await real_client.post(
             "/api/v1/auth/mfa/verify",
-            json={
-                "session_token": data["session_token"],
-                "totp_code": totp_code
-            }
+            json={"session_token": data["session_token"], "totp_code": totp_code},
         )
 
         assert response.status_code == 200, f"MFA login failed: {response.text}"
 
         final_resp = response.json()
-        assert final_resp["success"] is True, f"API returned error: {final_resp.get('error')}"
+        assert (
+            final_resp["success"] is True
+        ), f"API returned error: {final_resp.get('error')}"
         assert "data" in final_resp, "Missing data in response"
 
         final_data = final_resp["data"]
@@ -508,9 +480,7 @@ class TestTokenRefreshFlow:
 
     @pytest.mark.asyncio
     async def test_refresh_token_returns_new_tokens(
-        self,
-        real_client: httpx.AsyncClient,
-        test_user: Dict[str, str]
+        self, real_client: httpx.AsyncClient, test_user: dict[str, str]
     ):
         """
         Test: POST /auth/refresh with valid refresh_token returns new tokens.
@@ -525,10 +495,7 @@ class TestTokenRefreshFlow:
         # Login to get tokens
         login_response = await real_client.post(
             "/api/v1/auth/login",
-            json={
-                "email": test_user["email"],
-                "password": test_user["password"]
-            }
+            json={"email": test_user["email"], "password": test_user["password"]},
         )
         assert login_response.status_code == 200
 
@@ -539,13 +506,17 @@ class TestTokenRefreshFlow:
         # Refresh tokens
         refresh_response = await real_client.post(
             "/api/v1/auth/refresh",
-            json={"refresh_token": original_tokens["refresh_token"]}
+            json={"refresh_token": original_tokens["refresh_token"]},
         )
 
-        assert refresh_response.status_code == 200, f"Refresh failed: {refresh_response.text}"
+        assert (
+            refresh_response.status_code == 200
+        ), f"Refresh failed: {refresh_response.text}"
 
         refresh_resp = refresh_response.json()
-        assert refresh_resp["success"] is True, f"API returned error: {refresh_resp.get('error')}"
+        assert (
+            refresh_resp["success"] is True
+        ), f"API returned error: {refresh_resp.get('error')}"
         assert "data" in refresh_resp, "Missing data in response"
 
         new_tokens = refresh_resp["data"]
@@ -558,9 +529,7 @@ class TestTokenRefreshFlow:
 
     @pytest.mark.asyncio
     async def test_refresh_token_reuse_detection(
-        self,
-        real_client: httpx.AsyncClient,
-        test_user: Dict[str, str]
+        self, real_client: httpx.AsyncClient, test_user: dict[str, str]
     ):
         """
         Test: Reusing old refresh token after rotation is rejected.
@@ -574,10 +543,7 @@ class TestTokenRefreshFlow:
         # Login to get initial tokens
         login_response = await real_client.post(
             "/api/v1/auth/login",
-            json={
-                "email": test_user["email"],
-                "password": test_user["password"]
-            }
+            json={"email": test_user["email"], "password": test_user["password"]},
         )
         login_resp = login_response.json()
         assert login_resp["success"] is True
@@ -586,23 +552,23 @@ class TestTokenRefreshFlow:
         # First refresh (rotates tokens)
         refresh_response = await real_client.post(
             "/api/v1/auth/refresh",
-            json={"refresh_token": original_tokens["refresh_token"]}
+            json={"refresh_token": original_tokens["refresh_token"]},
         )
         assert refresh_response.status_code == 200
 
         # Attempt to reuse old token
         reuse_response = await real_client.post(
             "/api/v1/auth/refresh",
-            json={"refresh_token": original_tokens["refresh_token"]}  # Old token
+            json={"refresh_token": original_tokens["refresh_token"]},  # Old token
         )
 
-        assert reuse_response.status_code == 401, \
-            f"Expected 401 for token reuse, got {reuse_response.status_code}"
+        assert (
+            reuse_response.status_code == 401
+        ), f"Expected 401 for token reuse, got {reuse_response.status_code}"
 
     @pytest.mark.asyncio
     async def test_refresh_with_invalid_token_fails(
-        self,
-        real_client: httpx.AsyncClient
+        self, real_client: httpx.AsyncClient
     ):
         """
         Test: POST /auth/refresh with invalid token returns 401.
@@ -612,8 +578,7 @@ class TestTokenRefreshFlow:
         2. Verify HTTP 401 response
         """
         response = await real_client.post(
-            "/api/v1/auth/refresh",
-            json={"refresh_token": "fake.jwt.token"}
+            "/api/v1/auth/refresh", json={"refresh_token": "fake.jwt.token"}
         )
 
         assert response.status_code == 401, f"Expected 401, got {response.status_code}"
@@ -624,9 +589,7 @@ class TestCompleteUserJourney:
 
     @pytest.mark.asyncio
     async def test_complete_user_journey_without_mfa(
-        self,
-        real_client: httpx.AsyncClient,
-        db_connection
+        self, real_client: httpx.AsyncClient, db_connection
     ):
         """
         Test: Complete user journey without MFA.
@@ -650,8 +613,8 @@ class TestCompleteUserJourney:
             json={
                 "email": email,
                 "password": password,
-                "full_name": "Journey Test User"
-            }
+                "full_name": "Journey Test User",
+            },
         )
         assert signup_response.status_code == 201
         signup_resp = signup_response.json()
@@ -660,14 +623,12 @@ class TestCompleteUserJourney:
 
         # 2. Verify email (simulated)
         await db_connection.execute(
-            "UPDATE users SET is_verified = TRUE WHERE id = $1",
-            uuid.UUID(user_id)
+            "UPDATE users SET is_verified = TRUE WHERE id = $1", uuid.UUID(user_id)
         )
 
         # 3. Login
         login_response = await real_client.post(
-            "/api/v1/auth/login",
-            json={"email": email, "password": password}
+            "/api/v1/auth/login", json={"email": email, "password": password}
         )
         assert login_response.status_code == 200
         login_resp = login_response.json()
@@ -677,7 +638,7 @@ class TestCompleteUserJourney:
         # 4. Access protected endpoint
         me_response = await real_client.get(
             "/api/v1/users/me",
-            headers={"Authorization": f"Bearer {tokens['access_token']}"}
+            headers={"Authorization": f"Bearer {tokens['access_token']}"},
         )
         assert me_response.status_code == 200
         me_resp = me_response.json()
@@ -689,8 +650,7 @@ class TestCompleteUserJourney:
 
         # 5. Refresh token
         refresh_response = await real_client.post(
-            "/api/v1/auth/refresh",
-            json={"refresh_token": tokens["refresh_token"]}
+            "/api/v1/auth/refresh", json={"refresh_token": tokens["refresh_token"]}
         )
         assert refresh_response.status_code == 200
         refresh_resp = refresh_response.json()
@@ -700,7 +660,7 @@ class TestCompleteUserJourney:
         # 6. Access endpoint with new token
         me_response_2 = await real_client.get(
             "/api/v1/users/me",
-            headers={"Authorization": f"Bearer {new_tokens['access_token']}"}
+            headers={"Authorization": f"Bearer {new_tokens['access_token']}"},
         )
         assert me_response_2.status_code == 200
         me_resp_2 = me_response_2.json()

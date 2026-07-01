@@ -1,8 +1,8 @@
 from redis.asyncio import Redis
-from typing import Optional
+
 
 class RedisClient:
-    _client: Optional[Redis] = None
+    _client: Redis | None = None
 
     @classmethod
     def get_client(cls) -> Redis:
@@ -19,5 +19,6 @@ class RedisClient:
         if cls._client:
             await cls._client.close()
             cls._client = None
+
 
 redis_client = RedisClient

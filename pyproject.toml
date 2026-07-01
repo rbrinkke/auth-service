@@ -38,7 +38,11 @@ dev = [
     "pytest-asyncio>=0.21.0",
     "httpx>=0.25.0",
     "pytest-cov>=4.1.0",
-    "fakeredis>=2.0.0"
+    "fakeredis>=2.0.0",
+    "asgi-lifespan>=2.1.0",
+    "ruff>=0.6.0",
+    "black>=24.0.0",
+    "mypy>=1.11.0",
 ]
 
 [tool.pytest.ini_options]
@@ -51,3 +55,31 @@ target-version = ['py311']
 
 [tool.isort]
 profile = "black"
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+# Sensible default rule set. Formatting concerns (E501 line length) are owned
+# by Black, so they are disabled here to avoid conflicting reports.
+select = ["E", "F", "I", "W", "B", "UP"]
+# E501: line length is owned by Black.
+# B008: FastAPI's `Depends(...)` in defaults is the framework's intended idiom.
+ignore = ["E501", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+# Migrations are largely auto-generated; test modules and dev scripts favour readability.
+"alembic/*" = ["E", "F", "B", "UP", "W"]
+"tests/*" = ["B", "F401", "F841", "E402", "UP"]
+"scripts/*" = ["F841", "B", "E402"]
+# Re-exports for SQLAlchemy model registration must not be flagged as unused.
+"**/__init__.py" = ["F401"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+warn_unused_ignores = false
+disallow_untyped_defs = false
+check_untyped_defs = true
+exclude = ["alembic/", "tests/"]

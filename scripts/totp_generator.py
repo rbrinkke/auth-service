@@ -4,26 +4,29 @@ Pure Python TOTP Generator
 RFC 6238 compliant implementation without external dependencies
 Best-in-class: No shortcuts, proper implementation from scratch
 """
-import hmac
+
+import base64
 import hashlib
+import hmac
 import struct
 import time
-import base64
 
 
 def base32_decode(secret: str) -> bytes:
     """Decode base32 secret (RFC 4648)"""
     # Remove padding and convert to uppercase
-    secret = secret.upper().replace(' ', '').replace('=', '')
+    secret = secret.upper().replace(" ", "").replace("=", "")
 
     # Add padding back
     padding = (8 - len(secret) % 8) % 8
-    secret += '=' * padding
+    secret += "=" * padding
 
     return base64.b32decode(secret)
 
 
-def generate_totp(secret: str, time_step: int = 30, digits: int = 6, digest=hashlib.sha1) -> str:
+def generate_totp(
+    secret: str, time_step: int = 30, digits: int = 6, digest=hashlib.sha1
+) -> str:
     """
     Generate TOTP code (RFC 6238)
 
@@ -44,23 +47,25 @@ def generate_totp(secret: str, time_step: int = 30, digits: int = 6, digest=hash
 
     # Generate HOTP
     # Convert counter to 8-byte big-endian
-    counter_bytes = struct.pack('>Q', counter)
+    counter_bytes = struct.pack(">Q", counter)
 
     # Calculate HMAC
     hmac_hash = hmac.new(key, counter_bytes, digest).digest()
 
     # Dynamic truncation (RFC 4226 section 5.3)
     offset = hmac_hash[-1] & 0x0F
-    code = struct.unpack('>I', hmac_hash[offset:offset+4])[0] & 0x7FFFFFFF
+    code = struct.unpack(">I", hmac_hash[offset : offset + 4])[0] & 0x7FFFFFFF
 
     # Generate OTP
-    otp = code % (10 ** digits)
+    otp = code % (10**digits)
 
     # Return as zero-padded string
     return str(otp).zfill(digits)
 
 
-def verify_totp(secret: str, code: str, time_step: int = 30, valid_window: int = 1) -> bool:
+def verify_totp(
+    secret: str, code: str, time_step: int = 30, valid_window: int = 1
+) -> bool:
     """
     Verify TOTP code with time window tolerance
 
@@ -105,7 +110,7 @@ def main():
         # Generate TOTP
         code = generate_totp(secret)
 
-        print(f"✅ TOTP Code Generated:")
+        print("✅ TOTP Code Generated:")
         print(f"   Secret: {secret}")
         print(f"   Code: {code}")
         print(f"   Time: {int(time.time())}")
@@ -116,6 +121,7 @@ def main():
     except Exception as e:
         print(f"❌ Error generating TOTP: {e}")
         import traceback
+
         traceback.print_exc()
         sys.exit(1)
 
