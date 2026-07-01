@@ -60,6 +60,8 @@ jobs:
       PII_ENCRYPTION_KEY: 2bX0sJ5w9qR8yF3p6zN1c7v4m0kL8j2h5g3f1d9s8a4=
       BLIND_INDEX_KEY: ci-blind-index-key
       SYSTEM_DEFAULT_ORG_ID: 53910605-035b-4047-bf42-79a212242342
+      # Use the 6-digit code flow so the code-based verification test exercises a real code.
+      VERIFICATION_METHOD: code
 
     steps:
       - uses: actions/checkout@v4
