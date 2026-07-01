@@ -31,8 +31,8 @@ class TestAdminUserManagement:
     async def test_list_users_as_admin(
         self,
         real_client: httpx.AsyncClient,
-        admin_headers: Dict[str, str],
-        test_user: Dict[str, str]
+        admin_headers: dict[str, str],
+        test_user: dict[str, str],
     ):
         """
         Test: GET /admin/users lists all users (admin only).
@@ -45,11 +45,10 @@ class TestAdminUserManagement:
         5. Verify test_user appears in list
         """
 
-
         response = await real_client.get(
             "/api/v1/admin/users",
             headers=admin_headers,
-            params={"limit": 100, "offset": 0}
+            params={"limit": 100, "offset": 0},
         )
 
         assert response.status_code == 200, f"Failed: {response.text}"
@@ -60,7 +59,7 @@ class TestAdminUserManagement:
 
         data = resp["data"]
         assert isinstance(data, list), "Data should be a list of users"
-        
+
         # We need to fetch total, limit, offset from the response headers or a separate metadata field
         # For now, assume a flat list is returned.
         # assert "total" in resp, "Missing total count"
@@ -88,12 +87,9 @@ class TestAdminUserManagement:
         assert "password_hash" not in first_user
         assert "hashed_password" not in first_user
 
-
     @pytest.mark.asyncio
     async def test_list_users_as_regular_user_fails(
-        self,
-        real_client: httpx.AsyncClient,
-        auth_headers: Dict[str, str]
+        self, real_client: httpx.AsyncClient, auth_headers: dict[str, str]
     ):
         """
         Test: GET /admin/users with regular user token returns 403 Forbidden.
@@ -102,22 +98,20 @@ class TestAdminUserManagement:
         1. GET /api/v1/admin/users with regular user token
         2. Verify HTTP 403 response (access denied)
         """
-        response = await real_client.get(
-            "/api/v1/admin/users",
-            headers=auth_headers
-        )
+        response = await real_client.get("/api/v1/admin/users", headers=auth_headers)
 
-        assert response.status_code == 403, \
-            f"Regular user should be denied, got {response.status_code}"
+        assert (
+            response.status_code == 403
+        ), f"Regular user should be denied, got {response.status_code}"
 
         # Verify error message
-        assert "missing required role" in response.text.lower() or "forbidden" in response.text.lower()
+        assert (
+            "missing required role" in response.text.lower()
+            or "forbidden" in response.text.lower()
+        )
 
     @pytest.mark.asyncio
-    async def test_list_users_without_auth_fails(
-        self,
-        real_client: httpx.AsyncClient
-    ):
+    async def test_list_users_without_auth_fails(self, real_client: httpx.AsyncClient):
         """
         Test: GET /admin/users without token returns 401 Unauthorized.
 
@@ -127,14 +121,13 @@ class TestAdminUserManagement:
         """
         response = await real_client.get("/api/v1/admin/users")
 
-        assert response.status_code == 401, \
-            f"Unauthenticated request should return 401, got {response.status_code}"
+        assert (
+            response.status_code == 401
+        ), f"Unauthenticated request should return 401, got {response.status_code}"
 
     @pytest.mark.asyncio
     async def test_list_users_with_pagination(
-        self,
-        real_client: httpx.AsyncClient,
-        admin_headers: Dict[str, str]
+        self, real_client: httpx.AsyncClient, admin_headers: dict[str, str]
     ):
         """
         Test: GET /admin/users supports pagination.
@@ -149,7 +142,7 @@ class TestAdminUserManagement:
         response_page1 = await real_client.get(
             "/api/v1/admin/users",
             headers=admin_headers,
-            params={"limit": 5, "offset": 0}
+            params={"limit": 5, "offset": 0},
         )
         assert response_page1.status_code == 200
 
@@ -157,7 +150,7 @@ class TestAdminUserManagement:
         assert resp_page1["success"] is True
         data_page1 = resp_page1["data"]
         assert isinstance(data_page1, list), "Data should be a list of users"
-        
+
         assert len(data_page1) <= 5, "Should respect limit"
         # The API doesn't return total, limit, offset in the data field directly for /users endpoint
         # The test is currently configured to pass if the list is truncated by limit,
@@ -170,21 +163,23 @@ class TestAdminUserManagement:
         # which is hard in a unit test. For now, we assume some users and check different IDs.
         # This part of the test assumes the existence of more than 5 users to fetch a second page.
         # This will pass if data_page1 contains users.
-        
+
         # As there is no "total" field returned directly, we cannot reliably check if a second page exists
         # without making another call. We will simplify this check.
-        if len(data_page1) == 5: # If the first page was full, try to get a second page
+        if len(data_page1) == 5:  # If the first page was full, try to get a second page
             response_page2 = await real_client.get(
                 "/api/v1/admin/users",
                 headers=admin_headers,
-                params={"limit": 5, "offset": 5}
+                params={"limit": 5, "offset": 5},
             )
             assert response_page2.status_code == 200
 
             resp_page2 = response_page2.json()
             assert resp_page2["success"] is True
             data_page2 = resp_page2["data"]
-            assert isinstance(data_page2, list), "Data for second page should be a list of users"
+            assert isinstance(
+                data_page2, list
+            ), "Data for second page should be a list of users"
 
             # Verify different users on page 2
             page1_ids = {u["id"] for u in data_page1}
@@ -199,9 +194,9 @@ class TestAdminBanUser:
     async def test_ban_user_as_admin(
         self,
         real_client: httpx.AsyncClient,
-        admin_headers: Dict[str, str],
-        test_user: Dict[str, str],
-        db_connection
+        admin_headers: dict[str, str],
+        test_user: dict[str, str],
+        db_connection,
     ):
         """
         Test: POST /admin/users/{user_id}/ban bans user (admin only).
@@ -219,15 +214,14 @@ class TestAdminBanUser:
         response = await real_client.post(
             f"/api/v1/admin/users/{test_user['user_id']}/ban",
             headers=admin_headers,
-            json={"reason": "Test ban for integration testing"}
+            json={"reason": "Test ban for integration testing"},
         )
 
         assert response.status_code == 200, f"Ban failed: {response.text}"
 
         # Verify user is banned in database
         result = await db_connection.fetchrow(
-            "SELECT is_banned FROM users WHERE id = $1",
-            uuid.UUID(test_user["user_id"])
+            "SELECT is_banned FROM users WHERE id = $1", uuid.UUID(test_user["user_id"])
         )
         assert result is not None
         assert result["is_banned"] is True, "User should be banned (is_banned=True)"
@@ -235,27 +229,25 @@ class TestAdminBanUser:
         # Verify banned user cannot login
         login_response = await real_client.post(
             "/api/v1/auth/login",
-            json={
-                "email": test_user["email"],
-                "password": test_user["password"]
-            }
+            json={"email": test_user["email"], "password": test_user["password"]},
         )
-        assert login_response.status_code == 401, \
-            f"Banned user should not be able to login, got {login_response.status_code}"
+        assert (
+            login_response.status_code == 401
+        ), f"Banned user should not be able to login, got {login_response.status_code}"
 
         # Cleanup: Unban user
         await db_connection.execute(
             "UPDATE users SET is_banned = FALSE WHERE id = $1",
-            uuid.UUID(test_user["user_id"])
+            uuid.UUID(test_user["user_id"]),
         )
 
     @pytest.mark.asyncio
     async def test_unban_user_as_admin(
         self,
         real_client: httpx.AsyncClient,
-        admin_headers: Dict[str, str],
-        test_user: Dict[str, str],
-        db_connection
+        admin_headers: dict[str, str],
+        test_user: dict[str, str],
+        db_connection,
     ):
         """
         Test: POST /admin/users/{user_id}/unban unbans user.
@@ -271,40 +263,37 @@ class TestAdminBanUser:
         # Setup: Ban user
         await db_connection.execute(
             "UPDATE users SET is_banned = TRUE WHERE id = $1",
-            uuid.UUID(test_user["user_id"])
+            uuid.UUID(test_user["user_id"]),
         )
 
         # Unban user via API
         response = await real_client.post(
-            f"/api/v1/admin/users/{test_user['user_id']}/unban",
-            headers=admin_headers
+            f"/api/v1/admin/users/{test_user['user_id']}/unban", headers=admin_headers
         )
 
         assert response.status_code == 200, f"Unban failed: {response.text}"
 
         # Verify user is unbanned
         result = await db_connection.fetchrow(
-            "SELECT is_banned FROM users WHERE id = $1",
-            uuid.UUID(test_user["user_id"])
+            "SELECT is_banned FROM users WHERE id = $1", uuid.UUID(test_user["user_id"])
         )
         assert result["is_banned"] is False, "User should be unbanned"
 
         # Verify user can login
         login_response = await real_client.post(
             "/api/v1/auth/login",
-            json={
-                "email": test_user["email"],
-                "password": test_user["password"]
-            }
+            json={"email": test_user["email"], "password": test_user["password"]},
         )
-        assert login_response.status_code == 200, "Unbanned user should be able to login"
+        assert (
+            login_response.status_code == 200
+        ), "Unbanned user should be able to login"
 
     @pytest.mark.asyncio
     async def test_ban_user_as_regular_user_fails(
         self,
         real_client: httpx.AsyncClient,
-        auth_headers: Dict[str, str],
-        test_user: Dict[str, str]
+        auth_headers: dict[str, str],
+        test_user: dict[str, str],
     ):
         """
         Test: Regular user cannot ban other users.
@@ -315,22 +304,22 @@ class TestAdminBanUser:
         """
         # Create another user to ban
         import uuid
+
         target_user_id = str(uuid.uuid4())
 
         response = await real_client.post(
             f"/api/v1/admin/users/{target_user_id}/ban",
             headers=auth_headers,
-            json={"reason": "Test"}
+            json={"reason": "Test"},
         )
 
-        assert response.status_code == 403, \
-            f"Regular user should not be able to ban, got {response.status_code}"
+        assert (
+            response.status_code == 403
+        ), f"Regular user should not be able to ban, got {response.status_code}"
 
     @pytest.mark.asyncio
     async def test_ban_nonexistent_user_fails(
-        self,
-        real_client: httpx.AsyncClient,
-        admin_headers: Dict[str, str]
+        self, real_client: httpx.AsyncClient, admin_headers: dict[str, str]
     ):
         """
         Test: Banning non-existent user returns 404.
@@ -340,24 +329,26 @@ class TestAdminBanUser:
         2. Verify HTTP 404 response
         """
         import uuid
+
         fake_user_id = str(uuid.uuid4())
 
         response = await real_client.post(
             f"/api/v1/admin/users/{fake_user_id}/ban",
             headers=admin_headers,
-            json={"reason": "Test"}
+            json={"reason": "Test"},
         )
 
-        assert response.status_code == 404, \
-            f"Banning non-existent user should fail, got {response.status_code}"
+        assert (
+            response.status_code == 404
+        ), f"Banning non-existent user should fail, got {response.status_code}"
 
     # @pytest.mark.skip(reason="API bug: Admin can ban themselves")
     @pytest.mark.asyncio
     async def test_admin_cannot_ban_self(
         self,
         real_client: httpx.AsyncClient,
-        admin_headers: Dict[str, str],
-        test_admin_user: Dict[str, str]
+        admin_headers: dict[str, str],
+        test_admin_user: dict[str, str],
     ):
         """
         Test: Admin cannot ban themselves.
@@ -369,11 +360,12 @@ class TestAdminBanUser:
         response = await real_client.post(
             f"/api/v1/admin/users/{test_admin_user['user_id']}/ban",
             headers=admin_headers,
-            json={"reason": "Self-ban test"}
+            json={"reason": "Self-ban test"},
         )
 
-        assert response.status_code == 403, \
-            f"Admin should not be able to ban self, got {response.status_code}"
+        assert (
+            response.status_code == 403
+        ), f"Admin should not be able to ban self, got {response.status_code}"
 
 
 class TestAuditLogs:
@@ -381,9 +373,7 @@ class TestAuditLogs:
 
     @pytest.mark.asyncio
     async def test_get_audit_logs_as_admin(
-        self,
-        real_client: httpx.AsyncClient,
-        admin_headers: Dict[str, str]
+        self, real_client: httpx.AsyncClient, admin_headers: dict[str, str]
     ):
         """
         Test: GET /admin/audit-logs returns audit trail (admin only).
@@ -397,7 +387,7 @@ class TestAuditLogs:
         response = await real_client.get(
             "/api/v1/admin/audit-logs",
             headers=admin_headers,
-            params={"limit": 50, "offset": 0}
+            params={"limit": 50, "offset": 0},
         )
 
         assert response.status_code == 200, f"Failed: {response.text}"
@@ -406,7 +396,7 @@ class TestAuditLogs:
         assert resp["success"] is True
         data = resp["data"]
         assert isinstance(data, list), "Data should be a list of audit logs"
-        
+
         logs = data
         if logs:
             first_log = logs[0]
@@ -416,9 +406,7 @@ class TestAuditLogs:
 
     @pytest.mark.asyncio
     async def test_get_audit_logs_as_regular_user_fails(
-        self,
-        real_client: httpx.AsyncClient,
-        auth_headers: Dict[str, str]
+        self, real_client: httpx.AsyncClient, auth_headers: dict[str, str]
     ):
         """
         Test: Regular user cannot access audit logs.
@@ -428,20 +416,20 @@ class TestAuditLogs:
         2. Verify HTTP 403 response
         """
         response = await real_client.get(
-            "/api/v1/admin/audit-logs",
-            headers=auth_headers
+            "/api/v1/admin/audit-logs", headers=auth_headers
         )
 
-        assert response.status_code == 403, \
-            f"Regular user should be denied, got {response.status_code}"
+        assert (
+            response.status_code == 403
+        ), f"Regular user should be denied, got {response.status_code}"
 
     @pytest.mark.asyncio
     async def test_audit_log_records_admin_actions(
         self,
         real_client: httpx.AsyncClient,
-        admin_headers: Dict[str, str],
-        test_user: Dict[str, str],
-        db_connection
+        admin_headers: dict[str, str],
+        test_user: dict[str, str],
+        db_connection,
     ):
         """
         Test: Admin actions are recorded in audit logs.
@@ -458,19 +446,20 @@ class TestAuditLogs:
         ban_response = await real_client.post(
             f"/api/v1/admin/users/{test_user['user_id']}/ban",
             headers=admin_headers,
-            json={"reason": "Audit log test"}
+            json={"reason": "Audit log test"},
         )
         assert ban_response.status_code == 200
 
         # Small delay for log processing
         import asyncio
+
         await asyncio.sleep(2.0)
 
         # Query audit logs
         logs_response = await real_client.get(
             "/api/v1/admin/audit-logs",
             headers=admin_headers,
-            params={"limit": 10, "offset": 0}
+            params={"limit": 10, "offset": 0},
         )
         assert logs_response.status_code == 200
 
@@ -478,22 +467,26 @@ class TestAuditLogs:
         assert logs_resp["success"] is True
         logs_data = logs_resp["data"]
         assert isinstance(logs_data, list), "Data should be a list of audit logs"
-        
+
         logs = logs_data
 
         # Verify ban action is logged
         ban_logs = [
-            log for log in logs
-            if ("ban" in str(log.get("action", "")).lower() or
-                "ban" in str(log.get("event_type", "")).lower())
+            log
+            for log in logs
+            if (
+                "ban" in str(log.get("action", "")).lower()
+                or "ban" in str(log.get("event_type", "")).lower()
+            )
         ]
         assert len(ban_logs) > 0, "Ban action should be logged"
 
         # Cleanup
         await db_connection.execute(
             "UPDATE users SET is_banned = FALSE WHERE id = $1",
-            uuid.UUID(test_user["user_id"])
+            uuid.UUID(test_user["user_id"]),
         )
+
 
 class TestOrganizationManagement:
     """Test organization switching and multi-tenancy (if implemented)."""
@@ -501,9 +494,7 @@ class TestOrganizationManagement:
     # @pytest.mark.skip(reason="Organization management not fully implemented")
     @pytest.mark.asyncio
     async def test_list_organizations_as_user(
-        self,
-        real_client: httpx.AsyncClient,
-        auth_headers: Dict[str, str]
+        self, real_client: httpx.AsyncClient, auth_headers: dict[str, str]
     ):
         """
         Test: GET /users/organizations lists user's organizations.
@@ -515,8 +506,7 @@ class TestOrganizationManagement:
         4. Verify organization structure (id, name, role)
         """
         response = await real_client.get(
-            "/api/v1/users/organizations",
-            headers=auth_headers
+            "/api/v1/users/organizations", headers=auth_headers
         )
 
         # If not implemented, skip test
@@ -528,7 +518,7 @@ class TestOrganizationManagement:
         resp = response.json()
         assert resp["success"] is True
         data = resp["data"]
-        
+
         assert "organizations" in data, "Missing organizations array"
 
         # If organizations exist, verify structure
@@ -541,9 +531,7 @@ class TestOrganizationManagement:
     # @pytest.mark.skip(reason="Organization management not fully implemented")
     @pytest.mark.asyncio
     async def test_switch_organization_context(
-        self,
-        real_client: httpx.AsyncClient,
-        auth_headers: Dict[str, str]
+        self, real_client: httpx.AsyncClient, auth_headers: dict[str, str]
     ):
         """
         Test: POST /users/switch-org switches active organization.
@@ -556,8 +544,7 @@ class TestOrganizationManagement:
         """
         # Get organizations
         orgs_response = await real_client.get(
-            "/api/v1/users/organizations",
-            headers=auth_headers
+            "/api/v1/users/organizations", headers=auth_headers
         )
 
         # If not implemented, skip test
@@ -565,7 +552,7 @@ class TestOrganizationManagement:
             pytest.skip("Organizations feature not implemented yet")
 
         assert orgs_response.status_code == 200
-        
+
         orgs_resp = orgs_response.json()
         assert orgs_resp["success"] is True
         orgs_data = orgs_resp["data"]
@@ -578,7 +565,7 @@ class TestOrganizationManagement:
         switch_response = await real_client.post(
             "/api/v1/users/switch-org",
             headers=auth_headers,
-            json={"target_org_id": target_org["id"]}
+            json={"target_org_id": target_org["id"]},
         )
 
         assert switch_response.status_code == 200, f"Failed: {switch_response.text}"
@@ -587,15 +574,13 @@ class TestOrganizationManagement:
         switch_resp = switch_response.json()
         assert switch_resp["success"] is True
         switch_data = switch_resp["data"]
-        
+
         assert "access_token" in switch_data, "Should return new token with org context"
 
     # @pytest.mark.skip(reason="Organization management not fully implemented")
     @pytest.mark.asyncio
     async def test_create_organization_as_admin(
-        self,
-        real_client: httpx.AsyncClient,
-        admin_headers: Dict[str, str]
+        self, real_client: httpx.AsyncClient, admin_headers: dict[str, str]
     ):
         """
         Test: POST /admin/organizations creates new organization.
@@ -616,7 +601,7 @@ class TestOrganizationManagement:
             json={
                 "name": org_name
                 # "slug": org_name.lower().replace(" ", "-") # Slug is auto-generated
-            }
+            },
         )
 
         # If not implemented, skip test
@@ -628,7 +613,7 @@ class TestOrganizationManagement:
         resp = response.json()
         assert resp["success"] is True
         org_data = resp["data"]
-        
+
         assert "id" in org_data
         assert org_data["name"] == org_name
 

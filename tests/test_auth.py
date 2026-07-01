@@ -1,7 +1,9 @@
-import pytest
-import httpx
 import uuid
 from typing import Dict
+
+import httpx
+import pytest
+
 
 @pytest.mark.asyncio
 async def test_jwks(real_client: httpx.AsyncClient):
@@ -13,6 +15,7 @@ async def test_jwks(real_client: httpx.AsyncClient):
     assert data["keys"][0]["kty"] == "RSA"
     assert data["keys"][0]["alg"] == "RS256"
 
+
 @pytest.mark.asyncio
 async def test_signup_login_flow(real_client: httpx.AsyncClient, db_connection):
     import asyncio
@@ -20,17 +23,14 @@ async def test_signup_login_flow(real_client: httpx.AsyncClient, db_connection):
     # Signup
     unique_id = uuid.uuid4().hex[:8]
     email = f"flow_{unique_id}@example.com"
-    signup_data = {
-        "email": email,
-        "password": "StrongPassword123!"
-    }
+    signup_data = {"email": email, "password": "StrongPassword123!"}
     response = await real_client.post("/api/v1/auth/signup", json=signup_data)
     assert response.status_code == 201, f"Signup failed: {response.text}"
     resp_json = response.json()
     assert resp_json["success"] is True
     data = resp_json["data"]
     user_id = data["user_id"]
-    
+
     # Soft Onboarding: Verify tokens are returned immediately
     assert "access_token" in data, "Signup should return access_token (Auto-login)"
     assert "refresh_token" in data, "Signup should return refresh_token"
@@ -39,22 +39,17 @@ async def test_signup_login_flow(real_client: httpx.AsyncClient, db_connection):
     await asyncio.sleep(0.5)
 
     result = await db_connection.fetchrow(
-        "SELECT id FROM users WHERE id = $1",
-        uuid.UUID(user_id)
+        "SELECT id FROM users WHERE id = $1", uuid.UUID(user_id)
     )
     assert result is not None, f"User {user_id} not found after signup"
 
     # Manually verify user in DB (simulating email verification)
     await db_connection.execute(
-        "UPDATE users SET is_verified = TRUE WHERE id = $1",
-        uuid.UUID(user_id)
+        "UPDATE users SET is_verified = TRUE WHERE id = $1", uuid.UUID(user_id)
     )
 
     # Login
-    login_data = {
-        "email": email,
-        "password": "StrongPassword123!"
-    }
+    login_data = {"email": email, "password": "StrongPassword123!"}
     response = await real_client.post("/api/v1/auth/login", json=login_data)
     assert response.status_code == 200
     data = response.json()["data"]
@@ -77,6 +72,7 @@ async def test_signup_login_flow(real_client: httpx.AsyncClient, db_connection):
     response = await real_client.post("/api/v1/auth/logout", json=logout_data)
     assert response.status_code == 200
 
+
 @pytest.mark.asyncio
 async def test_login_invalid_password(real_client: httpx.AsyncClient, db_connection):
     import asyncio
@@ -84,10 +80,7 @@ async def test_login_invalid_password(real_client: httpx.AsyncClient, db_connect
     # Signup
     unique_id = uuid.uuid4().hex[:8]
     email = f"wrong_{unique_id}@example.com"
-    signup_data = {
-        "email": email,
-        "password": "StrongPassword123!"
-    }
+    signup_data = {"email": email, "password": "StrongPassword123!"}
     response = await real_client.post("/api/v1/auth/signup", json=signup_data)
     assert response.status_code == 201, f"Signup failed: {response.text}"
     user_id = response.json()["data"]["user_id"]
@@ -96,28 +89,28 @@ async def test_login_invalid_password(real_client: httpx.AsyncClient, db_connect
     await asyncio.sleep(0.1)
 
     result = await db_connection.fetchrow(
-        "SELECT id FROM users WHERE id = $1",
-        uuid.UUID(user_id)
+        "SELECT id FROM users WHERE id = $1", uuid.UUID(user_id)
     )
     assert result is not None, f"User {user_id} not found after signup"
 
     # Login Wrong Pass
-    login_data = {
-        "email": email,
-        "password": "WrongPassword123!"
-    }
+    login_data = {"email": email, "password": "WrongPassword123!"}
     response = await real_client.post("/api/v1/auth/login", json=login_data)
     assert response.status_code == 401
     # Check error code or message
     data = response.json()
     error = data.get("error", {})
     detail = data.get("detail", "")
-    
+
     # API might return detail string or error object depending on exception handler
     if isinstance(detail, str) and detail:
         assert "invalid" in detail.lower()
     elif error:
-        assert error.get("code") == "InvalidCredentialsError" or "invalid" in error.get("message", "").lower()
+        assert (
+            error.get("code") == "InvalidCredentialsError"
+            or "invalid" in error.get("message", "").lower()
+        )
+
 
 @pytest.mark.asyncio
 async def test_rate_limit(real_client: httpx.AsyncClient, db_connection):
@@ -131,10 +124,7 @@ async def test_rate_limit(real_client: httpx.AsyncClient, db_connection):
     unique_id = uuid.uuid4().hex[:8]
     email = f"rate_{unique_id}@example.com"
     password = "Password123!"
-    signup_data = {
-        "email": email,
-        "password": password
-    }
+    signup_data = {"email": email, "password": password}
 
     response = await real_client.post("/api/v1/auth/signup", json=signup_data)
     assert response.status_code == 201, f"Signup failed: {response.text}"
@@ -144,15 +134,13 @@ async def test_rate_limit(real_client: httpx.AsyncClient, db_connection):
     await asyncio.sleep(0.1)
 
     result = await db_connection.fetchrow(
-        "SELECT id FROM users WHERE id = $1",
-        uuid.UUID(user_id)
+        "SELECT id FROM users WHERE id = $1", uuid.UUID(user_id)
     )
     assert result is not None, f"User {user_id} not found after signup"
 
     # Mark as verified
     await db_connection.execute(
-        "UPDATE users SET is_verified = TRUE WHERE id = $1",
-        uuid.UUID(user_id)
+        "UPDATE users SET is_verified = TRUE WHERE id = $1", uuid.UUID(user_id)
     )
 
     # Test: Login attempts should work within limit

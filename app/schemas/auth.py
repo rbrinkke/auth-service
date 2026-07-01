@@ -1,65 +1,77 @@
-from pydantic import BaseModel, EmailStr, ConfigDict, Field, field_validator
-from typing import Optional, List, Any, Literal
 import re
-from uuid import UUID
 from datetime import datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
 
 # Base Schemas
 class APIResponse(BaseModel):
     success: bool
-    data: Optional[Any] = None
-    error: Optional[Any] = None
+    data: Any | None = None
+    error: Any | None = None
     timestamp: datetime = Field(default_factory=datetime.utcnow)
+
 
 class ErrorDetail(BaseModel):
     code: str
     message: str
-    details: Optional[Any] = None
+    details: Any | None = None
+
 
 # Auth Schemas
 class UserCreate(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=12)
-    organization_id: Optional[UUID] = None
+    organization_id: UUID | None = None
 
     @field_validator("password")
     @classmethod
     def validate_password(cls, v: str) -> str:
-        if not re.search(r'[A-Z]', v):
-            raise ValueError('Password must contain at least one uppercase letter')
-        if not re.search(r'[a-z]', v):
-            raise ValueError('Password must contain at least one lowercase letter')
-        if not re.search(r'\d', v):
-            raise ValueError('Password must contain at least one number')
+        if not re.search(r"[A-Z]", v):
+            raise ValueError("Password must contain at least one uppercase letter")
+        if not re.search(r"[a-z]", v):
+            raise ValueError("Password must contain at least one lowercase letter")
+        if not re.search(r"\d", v):
+            raise ValueError("Password must contain at least one number")
         if not re.search(r'[!@#$%^&*(),.?":{}|<>]', v):
-            raise ValueError('Password must contain at least one special character')
+            raise ValueError("Password must contain at least one special character")
         return v
+
 
 class OrganizationCreate(BaseModel):
     name: str = Field(..., min_length=3, max_length=50)
 
+
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
-    org_id: Optional[str] = None  # Optional organization context for login
-    device_info: Optional[dict] = None
+    org_id: str | None = None  # Optional organization context for login
+    device_info: dict | None = None
+
 
 class MFAVerify(BaseModel):
     session_token: str
     totp_code: str
 
+
 class RefreshRequest(BaseModel):
     refresh_token: str
+
 
 class LogoutRequest(BaseModel):
     refresh_token: str
     revoke_all: bool = False
 
+
 class SwitchOrgRequest(BaseModel):
     target_org_id: UUID
 
+
 class ForgotPasswordRequest(BaseModel):
     email: EmailStr
+
 
 class ResetPasswordRequest(BaseModel):
     token: str
@@ -68,26 +80,30 @@ class ResetPasswordRequest(BaseModel):
     @field_validator("new_password")
     @classmethod
     def validate_password(cls, v: str) -> str:
-        if not re.search(r'[A-Z]', v):
-            raise ValueError('Password must contain at least one uppercase letter')
-        if not re.search(r'[a-z]', v):
-            raise ValueError('Password must contain at least one lowercase letter')
-        if not re.search(r'\d', v):
-            raise ValueError('Password must contain at least one number')
+        if not re.search(r"[A-Z]", v):
+            raise ValueError("Password must contain at least one uppercase letter")
+        if not re.search(r"[a-z]", v):
+            raise ValueError("Password must contain at least one lowercase letter")
+        if not re.search(r"\d", v):
+            raise ValueError("Password must contain at least one number")
         if not re.search(r'[!@#$%^&*(),.?":{}|<>]', v):
-            raise ValueError('Password must contain at least one special character')
+            raise ValueError("Password must contain at least one special character")
         return v
+
 
 class EmailVerifyRequest(BaseModel):
     email: EmailStr
     code: str
 
+
 class ResendVerificationRequest(BaseModel):
     email: EmailStr
+
 
 class PasswordResetVerifyRequest(BaseModel):
     email: EmailStr
     code: str
+
 
 class PasswordResetConfirmRequest(BaseModel):
     email: EmailStr
@@ -97,35 +113,40 @@ class PasswordResetConfirmRequest(BaseModel):
     @field_validator("new_password")
     @classmethod
     def validate_password(cls, v: str) -> str:
-        if not re.search(r'[A-Z]', v):
-            raise ValueError('Password must contain at least one uppercase letter')
-        if not re.search(r'[a-z]', v):
-            raise ValueError('Password must contain at least one lowercase letter')
-        if not re.search(r'\d', v):
-            raise ValueError('Password must contain at least one number')
+        if not re.search(r"[A-Z]", v):
+            raise ValueError("Password must contain at least one uppercase letter")
+        if not re.search(r"[a-z]", v):
+            raise ValueError("Password must contain at least one lowercase letter")
+        if not re.search(r"\d", v):
+            raise ValueError("Password must contain at least one number")
         if not re.search(r'[!@#$%^&*(),.?":{}|<>]', v):
-            raise ValueError('Password must contain at least one special character')
+            raise ValueError("Password must contain at least one special character")
         return v
+
 
 class TokenResponse(BaseModel):
     access_token: str
-    refresh_token: Optional[str] = None
+    refresh_token: str | None = None
     token_type: str = "Bearer"
     expires_in: int
+
 
 class MFAResponse(BaseModel):
     mfa_required: bool = True
     session_token: str
 
+
 class TokenRequest(BaseModel):
     grant_type: Literal["client_credentials"]
     client_id: str
     client_secret: str
-    scope: Optional[str] = None
+    scope: str | None = None
+
 
 class ServiceAccountCreate(BaseModel):
     name: str
-    scopes: List[str]
+    scopes: list[str]
+
 
 # User Read Schemas
 class UserRead(BaseModel):
@@ -136,6 +157,7 @@ class UserRead(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+
 class OrganizationRead(BaseModel):
     id: UUID
     name: str
@@ -143,13 +165,14 @@ class OrganizationRead(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+
 class AuditLogRead(BaseModel):
     id: UUID
     event_type: str
-    user_id: Optional[UUID]
+    user_id: UUID | None
     ip_address: str
     success: bool
-    details: Optional[dict]
+    details: dict | None
     timestamp: datetime
 
     model_config = ConfigDict(from_attributes=True)

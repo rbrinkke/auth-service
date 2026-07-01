@@ -1,14 +1,17 @@
-import pytest
+import os
 import uuid
-from unittest.mock import MagicMock, patch, AsyncMock
-from app.services.mfa_service import MFAService
-from app.core.exceptions import InvalidCredentialsError
-from app.core import security
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from cryptography.hazmat.backends import default_backend
-from pathlib import Path
-import os
+
+from app.core import security
+from app.core.exceptions import InvalidCredentialsError
+from app.services.mfa_service import MFAService
+
 
 @pytest.mark.asyncio
 async def test_mfa_rate_limiting_fails_after_3_attempts() -> None:
@@ -40,6 +43,7 @@ async def test_mfa_rate_limiting_fails_after_3_attempts() -> None:
     # It should delete session token and rate limit key
     mock_redis.delete.assert_any_call(f"mfa_session:{session_token}")
     mock_redis.delete.assert_any_call(f"mfa_attempts:{session_token}")
+
 
 @pytest.mark.asyncio
 async def test_mfa_rate_limiting_allows_3_attempts() -> None:
@@ -90,9 +94,7 @@ def test_private_key_cannot_be_loaded_without_password(tmp_path: Path) -> None:
     """
     # 1. Generate a real private key file encrypted with "correct_password"
     private_key = rsa.generate_private_key(
-        public_exponent=65537,
-        key_size=2048,
-        backend=default_backend()
+        public_exponent=65537, key_size=2048, backend=default_backend()
     )
 
     correct_password = b"correct_password"
@@ -101,7 +103,7 @@ def test_private_key_cannot_be_loaded_without_password(tmp_path: Path) -> None:
     pem = private_key.private_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.BestAvailableEncryption(correct_password)
+        encryption_algorithm=serialization.BestAvailableEncryption(correct_password),
     )
 
     key_path = tmp_path / "private.pem"
@@ -130,5 +132,7 @@ def test_private_key_cannot_be_loaded_without_password(tmp_path: Path) -> None:
         # The function is security.load_rsa_keys()
 
         # Verify it raises ValueError (from cryptography)
-        with pytest.raises(ValueError): # cryptography raises ValueError for bad password
-             security.load_rsa_keys()
+        with pytest.raises(
+            ValueError
+        ):  # cryptography raises ValueError for bad password
+            security.load_rsa_keys()

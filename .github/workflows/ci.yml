@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint & format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - name: Set up Python
+        run: uv python install 3.12
+      - name: Install dev dependencies
+        run: uv pip install --system ".[dev]"
+      - name: Ruff (lint)
+        run: ruff check .
+      - name: Black (format check)
+        run: black --check .
+
+  test:
+    name: Tests (PostgreSQL + Redis)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: idp_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/idp_db
+      ACTIVITY_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/activitydb
+      REDIS_URL: redis://localhost:6379/0
+      PRIVATE_KEY_PASSWORD: ci-rsa-key-password
+      MFA_ENCRYPTION_KEY: 2bX0sJ5w9qR8yF3p6zN1c7v4m0kL8j2h5g3f1d9s8a4=
+      PII_ENCRYPTION_KEY: 2bX0sJ5w9qR8yF3p6zN1c7v4m0kL8j2h5g3f1d9s8a4=
+      BLIND_INDEX_KEY: ci-blind-index-key
+      SYSTEM_DEFAULT_ORG_ID: 53910605-035b-4047-bf42-79a212242342
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - name: Set up Python
+        run: uv python install 3.12
+      - name: Install dependencies
+        run: uv pip install --system ".[dev]"
+
+      - name: Create activity database
+        run: PGPASSWORD=postgres psql -h localhost -U postgres -c "CREATE DATABASE activitydb;"
+
+      - name: Run migrations
+        run: alembic upgrade head
+
+      - name: Run test suite
+        run: pytest -q

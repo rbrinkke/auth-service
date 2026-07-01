@@ -1,10 +1,30 @@
-.venv
-__pycache__
+# Python
+__pycache__/
 *.pyc
+*.pyo
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Virtualenvs
+.venv/
+venv/
+
+# Environment / secrets
 .env
 keys/
-test.db
-coverage.xml
+
+# Test & coverage artifacts
 .pytest_cache/
-venv/
+.coverage
+coverage.xml
+htmlcov/
+test.db
+
+# Tooling caches
+.ruff_cache/
+.mypy_cache/
+
+# Local docs symlink
 goamet-docs

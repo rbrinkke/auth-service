@@ -5,48 +5,60 @@ Revises: c28bfac163dc
 Create Date: 2024-11-24 12:00:00.000000
 
 """
-from alembic import op
-import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
+
 import uuid
 
+import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
+
+from alembic import op
+
 # revision identifiers, used by Alembic.
-revision = 'd39a22e571b2'
-down_revision = 'c28bfac163dc'
+revision = "d39a22e571b2"
+down_revision = "c28bfac163dc"
 branch_labels = None
 depends_on = None
 
 # Hardcoded UUID for the Default Organization so it can be used in .env
-DEFAULT_ORG_ID = '53910605-035b-4047-bf42-79a212242342'
+DEFAULT_ORG_ID = "53910605-035b-4047-bf42-79a212242342"
+
 
 def upgrade() -> None:
     # Ensure we have a way to generate UUIDs in SQL
     op.execute("CREATE EXTENSION IF NOT EXISTS pgcrypto;")
 
     # Add default_org_id column
-    op.add_column('users', sa.Column('default_org_id', postgresql.UUID(as_uuid=True), nullable=True))
-    
-    # Add Foreign Key
-    op.create_foreign_key(
-        'fk_users_default_org_id_organizations',
-        'users', 'organizations',
-        ['default_org_id'], ['id'],
-        ondelete='SET NULL'
+    op.add_column(
+        "users",
+        sa.Column("default_org_id", postgresql.UUID(as_uuid=True), nullable=True),
     )
 
-    # Data Migration: 
+    # Add Foreign Key
+    op.create_foreign_key(
+        "fk_users_default_org_id_organizations",
+        "users",
+        "organizations",
+        ["default_org_id"],
+        ["id"],
+        ondelete="SET NULL",
+    )
+
+    # Data Migration:
     # 1. Create a new "Default" Organization with FIXED ID
-    op.execute(f"""
+    op.execute(
+        f"""
         INSERT INTO organizations (id, name, slug, created_at)
         VALUES ('{DEFAULT_ORG_ID}', 'Default', 'default', NOW())
         ON CONFLICT (slug) DO NOTHING
-    """)
+    """
+    )
 
     # 2. Link users
     # We must look up the ID in case 'default' slug existed with a DIFFERENT ID (legacy data)
     # But if we just inserted it, we want that one.
     # Safe approach: Use the ID of the org with slug 'default'
-    op.execute(f"""
+    op.execute(
+        f"""
         DO $$
         DECLARE
             target_org_id uuid;
@@ -71,12 +83,15 @@ def upgrade() -> None:
                 WHERE om.user_id = u.id AND om.org_id = target_org_id
             );
         END $$;
-    """)
+    """
+    )
 
 
 def downgrade() -> None:
     # Drop Foreign Key
-    op.drop_constraint('fk_users_default_org_id_organizations', 'users', type_='foreignkey')
-    
+    op.drop_constraint(
+        "fk_users_default_org_id_organizations", "users", type_="foreignkey"
+    )
+
     # Drop Column
-    op.drop_column('users', 'default_org_id')
+    op.drop_column("users", "default_org_id")

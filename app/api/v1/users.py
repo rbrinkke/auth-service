@@ -1,20 +1,27 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Request
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import delete
+from fastapi import APIRouter, Depends, HTTPException, Request
 from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import deps
-from app.schemas.auth import UserRead, APIResponse, SwitchOrgRequest
-from app.models import User, AuditLog, OrganizationMember, RefreshToken
-from app.core.security import decrypt_mfa_secret, encrypt_mfa_secret, generate_totp_secret, generate_provisioning_uri, decrypt_pii
 from app.core.config import settings
-from app.services.auth_service import AuthService
 from app.core.redis import redis_client
+from app.core.security import (
+    decrypt_mfa_secret,
+    decrypt_pii,
+    encrypt_mfa_secret,
+    generate_provisioning_uri,
+    generate_totp_secret,
+)
+from app.models import AuditLog, OrganizationMember, User
+from app.schemas.auth import APIResponse, SwitchOrgRequest
+from app.services.auth_service import AuthService
 
 router = APIRouter()
 
+
 async def get_redis() -> Redis:
     return redis_client.get_client()
+
 
 @router.post("/switch-org", response_model=APIResponse)
 async def switch_org(
@@ -22,7 +29,7 @@ async def switch_org(
     switch_in: SwitchOrgRequest,
     current_user: User = Depends(deps.get_current_user),
     db: AsyncSession = Depends(deps.get_db),
-    redis: Redis = Depends(get_redis)
+    redis: Redis = Depends(get_redis),
 ):
     """
     Issue new access token scoped to target organization.
@@ -30,6 +37,7 @@ async def switch_org(
     service = AuthService(db, redis)
     result = await service.switch_org(current_user.id, switch_in.target_org_id)
     return APIResponse(success=True, data=result)
+
 
 @router.get("/me", response_model=APIResponse)
 async def read_users_me(
@@ -41,14 +49,18 @@ async def read_users_me(
     # Decrypt email for response
     plain_email = decrypt_pii(current_user.email_encrypted)
 
-    return APIResponse(success=True, data={
-        "id": str(current_user.id),
-        "email": plain_email,
-        "is_verified": current_user.is_verified,
-        "mfa_enabled": current_user.mfa_enabled,
-        "created_at": current_user.created_at,
-        "updated_at": current_user.updated_at
-    })
+    return APIResponse(
+        success=True,
+        data={
+            "id": str(current_user.id),
+            "email": plain_email,
+            "is_verified": current_user.is_verified,
+            "mfa_enabled": current_user.mfa_enabled,
+            "created_at": current_user.created_at,
+            "updated_at": current_user.updated_at,
+        },
+    )
+
 
 @router.get("/mfa/secret", response_model=APIResponse)
 async def get_mfa_secret(
@@ -59,8 +71,8 @@ async def get_mfa_secret(
     Get MFA secret and otpauth URI.
     """
     if current_user.mfa_enabled:
-         # Security Constraint: Only allow this if MFA is not yet enabled.
-         raise HTTPException(status_code=400, detail="MFA is already enabled.")
+        # Security Constraint: Only allow this if MFA is not yet enabled.
+        raise HTTPException(status_code=400, detail="MFA is already enabled.")
 
     if not current_user.mfa_secret:
         # Generate new secret if one doesn't exist
@@ -77,13 +89,13 @@ async def get_mfa_secret(
     provisioning_uri = generate_provisioning_uri(
         secret=decrypted_secret,
         name=decrypt_pii(current_user.email_encrypted),
-        issuer_name=settings.APP_NAME
+        issuer_name=settings.APP_NAME,
     )
 
-    return APIResponse(success=True, data={
-        "secret": decrypted_secret,
-        "uri": provisioning_uri
-    })
+    return APIResponse(
+        success=True, data={"secret": decrypted_secret, "uri": provisioning_uri}
+    )
+
 
 @router.post("/mfa/enable", response_model=APIResponse)
 async def enable_mfa(
@@ -106,7 +118,7 @@ async def enable_mfa(
         user_id=current_user.id,
         ip_address=request.client.host,
         success=True,
-        details={"action": "enabled_mfa"}
+        details={"action": "enabled_mfa"},
     )
     db.add(audit)
 
@@ -123,19 +135,30 @@ async def list_user_organizations(
     """
     List user's organizations.
     """
-    from app.models import Organization
     from sqlalchemy import select
-    
-    stmt = select(Organization, OrganizationMember).join(OrganizationMember).where(OrganizationMember.user_id == current_user.id)
+
+    from app.models import Organization
+
+    stmt = (
+        select(Organization, OrganizationMember)
+        .join(OrganizationMember)
+        .where(OrganizationMember.user_id == current_user.id)
+    )
     result = await db.execute(stmt)
     rows = result.all()
-    
+
     data = [
-        {"id": str(org.id), "name": org.name, "slug": org.slug, "role": member.roles[0] if member.roles else "member"}
+        {
+            "id": str(org.id),
+            "name": org.name,
+            "slug": org.slug,
+            "role": member.roles[0] if member.roles else "member",
+        }
         for org, member in rows
     ]
-    
+
     return APIResponse(success=True, data={"organizations": data})
+
 
 @router.delete("/me", response_model=APIResponse)
 async def delete_user_me(
@@ -159,13 +182,13 @@ async def delete_user_me(
         user_id=current_user.id,
         ip_address=request.client.host,
         success=True,
-        details={"email": plain_email}
+        details={"email": plain_email},
     )
     db.add(audit)
-    
+
     # Hard delete the user
     await db.delete(current_user)
-    
+
     await db.commit()
 
     return APIResponse(success=True, data={"message": "User deleted successfully."})
