@@ -16,14 +16,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
-      - name: Set up Python
-        run: uv python install 3.12
       - name: Install dev dependencies
-        run: uv pip install --system ".[dev]"
+        run: |
+          uv venv --python 3.12
+          uv pip install ".[dev]"
       - name: Ruff (lint)
-        run: ruff check .
+        run: uv run ruff check .
       - name: Black (format check)
-        run: black --check .
+        run: uv run black --check .
 
   test:
     name: Tests (PostgreSQL + Redis)
@@ -66,16 +66,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
-      - name: Set up Python
-        run: uv python install 3.12
       - name: Install dependencies
-        run: uv pip install --system ".[dev]"
+        run: |
+          uv venv --python 3.12
+          uv pip install ".[dev]"
 
       - name: Create activity database
         run: PGPASSWORD=postgres psql -h localhost -U postgres -c "CREATE DATABASE activitydb;"
 
       - name: Run migrations
-        run: alembic upgrade head
+        run: uv run alembic upgrade head
 
       - name: Run test suite
-        run: pytest -q
+        run: uv run pytest -q
