@@ -4,6 +4,7 @@ Pure Python TOTP Generator
 RFC 6238 compliant implementation without external dependencies
 Best-in-class: No shortcuts, proper implementation from scratch
 """
+
 import base64
 import hashlib
 import hmac

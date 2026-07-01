@@ -132,13 +132,11 @@ async def cleanup_all():
 
             # RE-SEED Default Organization (Required for new User Service logic)
             # Using the ID from .env / migration: 53910605-035b-4047-bf42-79a212242342
-            await conn.execute(
-                """
+            await conn.execute("""
                 INSERT INTO organizations (id, name, slug, created_at)
                 VALUES ('53910605-035b-4047-bf42-79a212242342', 'Default', 'default', NOW())
                 ON CONFLICT (id) DO NOTHING
-            """
-            )
+            """)
 
             await conn.close()
         except Exception:

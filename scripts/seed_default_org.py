@@ -21,13 +21,11 @@ async def seed() -> None:
     org_id = str(settings.SYSTEM_DEFAULT_ORG_ID)
     async with engine.begin() as conn:
         await conn.execute(
-            text(
-                """
+            text("""
                 INSERT INTO organizations (id, name, slug, created_at)
                 VALUES (:id, 'Default', 'default', NOW())
                 ON CONFLICT (id) DO NOTHING
-                """
-            ),
+                """),
             {"id": org_id},
         )
     await engine.dispose()

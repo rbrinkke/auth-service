@@ -45,20 +45,17 @@ def upgrade() -> None:
 
     # Data Migration:
     # 1. Create a new "Default" Organization with FIXED ID
-    op.execute(
-        f"""
+    op.execute(f"""
         INSERT INTO organizations (id, name, slug, created_at)
         VALUES ('{DEFAULT_ORG_ID}', 'Default', 'default', NOW())
         ON CONFLICT (slug) DO NOTHING
-    """
-    )
+    """)
 
     # 2. Link users
     # We must look up the ID in case 'default' slug existed with a DIFFERENT ID (legacy data)
     # But if we just inserted it, we want that one.
     # Safe approach: Use the ID of the org with slug 'default'
-    op.execute(
-        f"""
+    op.execute(f"""
         DO $$
         DECLARE
             target_org_id uuid;
@@ -83,8 +80,7 @@ def upgrade() -> None:
                 WHERE om.user_id = u.id AND om.org_id = target_org_id
             );
         END $$;
-    """
-    )
+    """)
 
 
 def downgrade() -> None:

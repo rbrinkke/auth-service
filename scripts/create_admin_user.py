@@ -3,6 +3,7 @@
 Create Admin Test User Script
 Creates a verified admin user with organization for testing purposes.
 """
+
 import os
 import sys
 import uuid
